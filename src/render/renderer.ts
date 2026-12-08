@@ -3,14 +3,14 @@ import { World } from "../core/world";
 import type { AudioSink } from "../audio/sfx";
 import { BITE_TIME, HIT_FLASH_TIME } from "../core/combat";
 import { createAntSprite, type AntSprite } from "./antSprite";
+import { computeViewport, screenToWorldPoint, type Viewport } from "./viewport";
 
 type CanvasFactory = (width: number, height: number) => unknown;
 
 export class Renderer {
-  private readonly scale: number;
-  private readonly offsetX: number;
-  private readonly offsetY: number;
-  private readonly terrain: unknown;
+  private viewport: Viewport;
+  private terrain: unknown;
+  private readonly createCanvas: CanvasFactory;
   private readonly sprites: Record<Team, Record<UnitKind, AntSprite>>;
   private readonly dpr: number;
   private readonly audio: AudioSink;
@@ -44,13 +44,17 @@ export class Renderer {
     dpr: number,
     audio: AudioSink,
   ) {
+    this.createCanvas = createCanvas;
     this.viewWidth = viewWidth;
     this.viewHeight = viewHeight;
     this.dpr = dpr;
     this.audio = audio;
-    this.scale = Math.min(viewWidth / world.width, viewHeight / world.height);
-    this.offsetX = (viewWidth - world.width * this.scale) / 2;
-    this.offsetY = (viewHeight - world.height * this.scale) / 2;
+    this.viewport = computeViewport(
+      world.width,
+      world.height,
+      viewWidth,
+      viewHeight,
+    );
     this.terrain = this.buildTerrain(createCanvas);
     this.sprites = {
       player: {
@@ -70,13 +74,20 @@ export class Renderer {
 
   setWorld(world: World): void {
     this.world = world;
+    this.viewport = computeViewport(
+      world.width,
+      world.height,
+      this.viewWidth,
+      this.viewHeight,
+    );
+    this.terrain = this.buildTerrain(this.createCanvas);
+    this.particles = [];
+    this.sparks = [];
+    this.shake = 0;
   }
 
   screenToWorld(x: number, y: number): { x: number; y: number } {
-    return {
-      x: (x - this.offsetX) / this.scale,
-      y: (y - this.offsetY) / this.scale,
-    };
+    return screenToWorldPoint(x, y, this.viewport);
   }
 
   render(dt: number): void {
@@ -90,8 +101,8 @@ export class Renderer {
     this.shake = Math.max(0, this.shake - dt * 4);
 
     ctx.save();
-    ctx.translate(this.offsetX + shakeX, this.offsetY + shakeY);
-    ctx.scale(this.scale, this.scale);
+    ctx.translate(this.viewport.offsetX + shakeX, this.viewport.offsetY + shakeY);
+    ctx.scale(this.viewport.scale, this.viewport.scale);
 
     ctx.drawImage(this.terrain as HTMLCanvasElement, 0, 0);
     this.drawNodes();

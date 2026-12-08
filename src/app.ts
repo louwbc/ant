@@ -37,6 +37,10 @@ export class App {
 
     platform.onDown((p) => {
       platform.audio.init();
+      // 多指触控时只认第一根手指，避免第二根手指打断当前画线
+      if (this.dragging) {
+        return;
+      }
       if (this.world.over && this.finishTimer > 0) {
         return;
       }

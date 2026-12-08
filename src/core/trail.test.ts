@@ -33,3 +33,42 @@ describe("信息素场", () => {
     expect(field.sample(9999, 10).strength).toBe(0);
   });
 });
+
+describe("信息素场边界", () => {
+  it("clear 会清空浓度与进攻线标记", () => {
+    const field = new TrailField(1600, 900, 24);
+    field.paintSegment(200, 450, 800, 450, 60, undefined, true);
+    expect(field.total()).toBeGreaterThan(0);
+    expect(field.sampleCombat(500, 450)).toBeGreaterThan(0);
+    field.clear();
+    expect(field.total()).toBe(0);
+    expect(field.sampleCombat(500, 450)).toBe(0);
+  });
+
+  it("只有 combat 标记的线才会被士兵识别", () => {
+    const food = new TrailField(1600, 900, 24);
+    food.paintSegment(200, 450, 800, 450, 60);
+    expect(food.sample(500, 450).strength).toBeGreaterThan(0);
+    expect(food.sampleCombat(500, 450)).toBe(0);
+
+    const attack = new TrailField(1600, 900, 24);
+    attack.paintSegment(200, 450, 800, 450, 60, undefined, true);
+    expect(attack.sampleCombat(500, 450)).toBeGreaterThan(0);
+  });
+
+  it("地形倍率会加速信息素衰减", () => {
+    const plain = new TrailField(1600, 900, 24);
+    plain.paintSegment(200, 450, 800, 450, 60);
+    const before = plain.sample(500, 450).strength;
+    plain.step(2, 20);
+    const plainAfter = plain.sample(500, 450).strength;
+
+    const mud = new TrailField(1600, 900, 24);
+    mud.paintSegment(200, 450, 800, 450, 60);
+    mud.step(2, 20, () => 2);
+    const mudAfter = mud.sample(500, 450).strength;
+
+    expect(mudAfter).toBeLessThan(plainAfter);
+    expect(plainAfter).toBeCloseTo(before - 0.1, 5);
+  });
+});

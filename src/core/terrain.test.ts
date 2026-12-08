@@ -47,3 +47,24 @@ describe("地形", () => {
     expect(grid.typeAtCell(3, 3)).toBe("ground");
   });
 });
+
+describe("地形边界", () => {
+  it("非法的格子尺寸会报错", () => {
+    expect(() => new TerrainGrid(100, 100, 0)).toThrow();
+  });
+
+  it("越界写入会被忽略", () => {
+    const grid = new TerrainGrid(1600, 900, 32);
+    expect(() => grid.setCell(-1, 0, "rock")).not.toThrow();
+    expect(grid.typeAtCell(-1, 0)).toBe("rock");
+    expect(grid.typeAtCell(0, 0)).toBe("ground");
+  });
+
+  it("ASCII 行不齐时缺失部分按地面处理", () => {
+    const grid = TerrainGrid.fromAscii(["##", "#"], 32);
+    expect(grid.cols).toBe(2);
+    expect(grid.rows).toBe(2);
+    expect(grid.typeAtCell(1, 0)).toBe("rock");
+    expect(grid.typeAtCell(1, 1)).toBe("ground");
+  });
+});

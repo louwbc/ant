@@ -1,18 +1,11 @@
+import { type UnitKind, type World } from "../core/world";
 import {
-  SOLDIER_COST,
-  SPITTER_COST,
-  TANK_COST,
-  WORKER_COST,
-  type UnitKind,
-  type World,
-} from "../core/world";
-
-interface Rect {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
+  isCompactHud,
+  resourcePanelRect,
+  resultButtonRect,
+  unitButtonLayout,
+  type Rect,
+} from "./hudLayout";
 
 function roundRect(
   ctx: CanvasRenderingContext2D,
@@ -43,69 +36,8 @@ export class Hud {
   ) {}
 
   private get compact(): boolean {
-    return this.width < 1000;
+    return isCompactHud(this.width);
   }
-
-  private unitDefs(world: World): Array<{
-    kind: UnitKind;
-    label: string;
-    cost: number;
-    rect: Rect;
-  }> {
-    const all: Array<{ kind: UnitKind; label: string; cost: number }> = [
-      { kind: "worker", label: "孵工蚁", cost: WORKER_COST },
-      { kind: "soldier", label: "孵兵蚁", cost: SOLDIER_COST },
-      { kind: "spitter", label: "孵喷酸蚁", cost: SPITTER_COST },
-      { kind: "tank", label: "孵甲壳蚁", cost: TANK_COST },
-    ];
-    const defs = world.enemyNest ? all : all.slice(0, 1);
-
-    if (this.compact) {
-      const gap = 8;
-      const w = defs.length === 1 ? 150 : 118;
-      const h = 54;
-      const rows = Math.ceil(defs.length / 2);
-      const totalW = defs.length === 1 ? w : 2 * w + gap;
-      const totalH = rows * h + (rows - 1) * gap;
-      const startX = this.width - totalW - 16;
-      const startY = this.height - totalH - 16;
-      return defs.map((d, i) => {
-        const col = i % 2;
-        const row = Math.floor(i / 2);
-        return {
-          ...d,
-          rect: {
-            x: startX + col * (w + gap),
-            y: startY + row * (h + gap),
-            w,
-            h,
-          },
-        };
-      });
-    }
-
-    const gap = 8;
-    const w = 132;
-    const total = defs.length * w + (defs.length - 1) * gap;
-    let x = this.width - total - 24;
-    const y = this.height - 104;
-    return defs.map((d) => {
-      const rect = { x, y, w, h: 66 };
-      x += w + gap;
-      return { ...d, rect };
-    });
-  }
-
-  private resultRect(): Rect {
-    const cardY = (this.height - 240) / 2 - 20;
-    return { x: this.width / 2 - 90, y: cardY + 158, w: 180, h: 52 };
-  }
-
-  private get hasEnemy(): boolean {
-    return this.worldRef?.enemyNest != null;
-  }
-
-  private worldRef: World | null = null;
 
   hitTest(
     x: number,
@@ -113,14 +45,13 @@ export class Hud {
     world: World,
     hasNext: boolean,
   ): UnitKind | "restart" | "next" | null {
-    this.worldRef = world;
     if (world.over) {
-      if (this.inside(x, y, this.resultRect())) {
+      if (this.inside(x, y, resultButtonRect(this.width, this.height))) {
         return hasNext && world.over.win ? "next" : "restart";
       }
       return null;
     }
-    for (const def of this.unitDefs(world)) {
+    for (const def of unitButtonLayout(this.width, this.height, world.enemyNest !== null)) {
       if (this.inside(x, y, def.rect)) {
         return def.kind;
       }
@@ -138,10 +69,9 @@ export class Hud {
     hasNext: boolean,
     revealResult: boolean,
   ): void {
-    this.worldRef = world;
     this.drawTop(ctx, world);
     this.drawResources(ctx, world);
-    for (const def of this.unitDefs(world)) {
+    for (const def of unitButtonLayout(this.width, this.height, world.enemyNest !== null)) {
       const affordable = world.food >= def.cost && !world.over;
       this.drawButton(ctx, def.rect, def.label, def.cost, affordable);
     }
@@ -235,10 +165,7 @@ export class Hud {
 
   private drawResources(ctx: CanvasRenderingContext2D, world: World): void {
     const compact = this.compact;
-    const x = compact ? 16 : 20;
-    const w = compact ? 220 : 300;
-    const h = compact ? 72 : 84;
-    const y = this.height - h - 16;
+    const { x, y, w, h } = resourcePanelRect(this.width, this.height);
 
     ctx.fillStyle = "rgba(18,13,38,.82)";
     ctx.strokeStyle = "rgba(120,100,210,.35)";
@@ -339,14 +266,15 @@ export class Hud {
     title: string,
     sub: string,
   ): void {
+    const titleY = this.compact ? this.height - 180 : this.height - 132;
     ctx.textAlign = "center";
     ctx.fillStyle = "rgba(239,234,255,.85)";
     ctx.font = '600 19px "PingFang SC", sans-serif';
-    ctx.fillText(title, this.width / 2, this.height - 132);
+    ctx.fillText(title, this.width / 2, titleY);
     if (sub) {
       ctx.fillStyle = "rgba(239,234,255,.45)";
       ctx.font = '13px "PingFang SC", sans-serif';
-      ctx.fillText(sub, this.width / 2, this.height - 108);
+      ctx.fillText(sub, this.width / 2, titleY + 24);
     }
   }
 
@@ -400,7 +328,7 @@ export class Hud {
       );
     }
 
-    const r = this.resultRect();
+    const r = resultButtonRect(this.width, this.height);
     ctx.fillStyle = "rgba(255,157,61,.95)";
     roundRect(ctx, r.x, r.y, r.w, r.h, 12);
     ctx.fill();

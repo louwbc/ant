@@ -61,6 +61,9 @@ docs/                   # 技术选型与路线图
 
 ## 测试
 
+CI（GitHub Actions）会跑：`typecheck` → `test` → `web`/`wx` 双端构建。
+
+
 ```bash
 npm test
 npm run typecheck

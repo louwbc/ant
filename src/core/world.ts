@@ -245,12 +245,43 @@ export class World {
   spawnUnitAt(team: Team, kind: UnitKind, x: number, y: number): Unit {
     const stats = UNIT_STATS[kind];
     const jitter = () => (this.rng.next() - 0.5) * 80;
+    const clamp = (value: number, max: number): number =>
+      Math.min(max - 10, Math.max(10, value));
+    let px = clamp(x + jitter(), this.width);
+    let py = clamp(y + jitter(), this.height);
+    // 出生点被地形占住时，向四周找最近的空地
+    if (this.terrain.isBlocked(px, py)) {
+      const offsets: Array<[number, number]> = [
+        [0, 0],
+        [40, 0],
+        [-40, 0],
+        [0, 40],
+        [0, -40],
+        [40, 40],
+        [-40, 40],
+        [40, -40],
+        [-40, -40],
+        [80, 0],
+        [-80, 0],
+        [0, 80],
+        [0, -80],
+      ];
+      for (const [dx, dy] of offsets) {
+        const cx = clamp(x + dx, this.width);
+        const cy = clamp(y + dy, this.height);
+        if (!this.terrain.isBlocked(cx, cy)) {
+          px = cx;
+          py = cy;
+          break;
+        }
+      }
+    }
     const unit: Unit = {
       id: this.nextId++,
       team,
       kind,
-      x: x + jitter(),
-      y: y + jitter(),
+      x: px,
+      y: py,
       angle: team === "player" ? 0 : Math.PI,
       speed: stats.speed + this.rng.next() * 10,
       hp: stats.hp,

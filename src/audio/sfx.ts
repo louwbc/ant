@@ -134,11 +134,16 @@ export function createSfx(
 
   return {
     init() {
-      if (!ctx) {
-        ctx = getContext();
-      }
-      if (ctx?.state === "suspended") {
-        void ctx.resume?.();
+      try {
+        if (!ctx) {
+          ctx = getContext();
+        }
+        if (ctx?.state === "suspended") {
+          void ctx.resume?.();
+        }
+      } catch {
+        // 浏览器可能因自动播放策略抛错，静默降级
+        ctx = null;
       }
     },
     play,

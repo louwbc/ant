@@ -1,9 +1,9 @@
 import { App } from "./app";
 import { createWebPlatform } from "./platform/web";
+import { parseStartLevel } from "./startLevel";
 
 const params = new URLSearchParams(location.search);
-const level = Number(params.get("level") ?? "1");
-const app = new App(createWebPlatform(), Math.max(0, level - 1));
+const app = new App(createWebPlatform(), parseStartLevel(params.get("level")));
 
 if (params.has("demo")) {
   const ff = Number(params.get("ff") ?? "0");

@@ -29,7 +29,7 @@ export function createWxPlatform(): Platform {
     : wx.getSystemInfoSync!();
   const width = info.windowWidth;
   const height = info.windowHeight;
-  const dpr = info.pixelRatio || 1;
+  const dpr = Math.min(info.pixelRatio || 1, 2);
 
   canvas.width = Math.round(width * dpr);
   canvas.height = Math.round(height * dpr);

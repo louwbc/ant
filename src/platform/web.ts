@@ -33,7 +33,16 @@ export function createWebPlatform(): Platform {
   return {
     canvas,
     ctx,
-    audio: createSfx(() => new AudioContext()),
+    audio: createSfx(() => {
+      if (typeof AudioContext === "undefined") {
+        return null;
+      }
+      try {
+        return new AudioContext();
+      } catch {
+        return null;
+      }
+    }),
     width,
     height,
     dpr,
