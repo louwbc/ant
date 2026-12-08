@@ -51,10 +51,14 @@ export class Renderer {
       player: {
         worker: createAntSprite(createCanvas, "player", "worker"),
         soldier: createAntSprite(createCanvas, "player", "soldier"),
+        spitter: createAntSprite(createCanvas, "player", "spitter"),
+        tank: createAntSprite(createCanvas, "player", "tank"),
       },
       enemy: {
         worker: createAntSprite(createCanvas, "enemy", "worker"),
         soldier: createAntSprite(createCanvas, "enemy", "soldier"),
+        spitter: createAntSprite(createCanvas, "enemy", "spitter"),
+        tank: createAntSprite(createCanvas, "enemy", "tank"),
       },
     };
   }
@@ -85,6 +89,7 @@ export class Renderer {
     this.drawStrokes();
     this.drawNests();
     this.drawAnts();
+    this.drawProjectiles();
     this.updateEffects(dt);
     this.drawEffects();
 
@@ -268,6 +273,26 @@ export class Renderer {
       ctx.fill();
     }
     ctx.restore();
+  }
+
+  private drawProjectiles(): void {
+    const ctx = this.ctx;
+    for (const p of this.world.projectiles) {
+      const angle = Math.atan2(p.ty - p.y, p.tx - p.x);
+      const color = p.team === "player" ? "198,255,122" : "134,230,255";
+      ctx.strokeStyle = `rgba(${color},.45)`;
+      ctx.lineWidth = 3;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(p.x - Math.cos(angle) * 9, p.y - Math.sin(angle) * 9);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+
+      ctx.fillStyle = `rgb(${color})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   private updateEffects(dt: number): void {

@@ -1,12 +1,18 @@
+import type { UnitKind } from "./types";
+
 export interface UnitStats {
   hp: number;
   speed: number;
   dps: number;
+  /** 0 = 近战；>0 = 远程射程 */
+  range: number;
 }
 
-export const UNIT_STATS: Record<"worker" | "soldier", UnitStats> = {
-  worker: { hp: 20, speed: 100, dps: 3 },
-  soldier: { hp: 55, speed: 80, dps: 12 },
+export const UNIT_STATS: Record<UnitKind, UnitStats> = {
+  worker: { hp: 20, speed: 100, dps: 3, range: 0 },
+  soldier: { hp: 55, speed: 80, dps: 12, range: 0 },
+  spitter: { hp: 35, speed: 70, dps: 10, range: 120 },
+  tank: { hp: 220, speed: 55, dps: 8, range: 0 },
 };
 
 export const ATTACK_RANGE = 24;

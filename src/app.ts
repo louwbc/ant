@@ -51,6 +51,14 @@ export class App {
         this.world.spawnSoldier();
         return;
       }
+      if (hit === "spitter") {
+        this.world.spawnSpitter();
+        return;
+      }
+      if (hit === "tank") {
+        this.world.spawnTank();
+        return;
+      }
       if (this.world.over) {
         return;
       }
@@ -80,8 +88,18 @@ export class App {
   drawDemoStroke(): void {
     const nest = this.world.nest;
     if (this.world.enemyNest) {
-      for (let i = 0; i < 8; i++) {
-        this.world.spawnUnitAt("player", "soldier", 300 + i * 12, 450);
+      const demoKinds = [
+        "soldier",
+        "soldier",
+        "spitter",
+        "soldier",
+        "tank",
+        "soldier",
+        "spitter",
+        "soldier",
+      ] as const;
+      for (let i = 0; i < demoKinds.length; i++) {
+        this.world.spawnUnitAt("player", demoKinds[i]!, 300 + i * 14, 450);
       }
       for (let i = 0; i < 5; i++) {
         this.world.spawnUnitAt("enemy", "soldier", 1000 - i * 12, 450);

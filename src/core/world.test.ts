@@ -221,6 +221,35 @@ describe("地形与信息素", () => {
 });
 
 describe("战斗", () => {
+  it("孵喷酸蚁和甲壳蚁会扣对应食物", () => {
+    const world = makeWorld({ startWorkers: 0, startFood: 200 });
+    expect(world.spawnSpitter()).toBe(true);
+    expect(world.food).toBe(145);
+    expect(world.spawnTank()).toBe(true);
+    expect(world.food).toBe(55);
+  });
+
+  it("喷酸蚁远程攻击并造成范围伤害", () => {
+    const world = makeWorld({ startWorkers: 0 });
+    const spitter = world.spawnUnitAt("player", "spitter", 400, 450);
+    spitter.x = 400;
+    spitter.y = 450;
+    const a = world.spawnUnitAt("enemy", "soldier", 500, 450);
+    a.x = 500;
+    a.y = 450;
+    a.angle = Math.PI;
+    const b = world.spawnUnitAt("enemy", "soldier", 520, 450);
+    b.x = 520;
+    b.y = 450;
+    b.angle = Math.PI;
+
+    for (let i = 0; i < 60; i++) {
+      world.step(1 / 60);
+    }
+    expect(a.hp).toBeLessThan(55);
+    expect(b.hp).toBeLessThan(55);
+  });
+
   it("战斗按节奏出招，不是持续掉血", () => {
     const world = makeWorld({ startWorkers: 0 });
     const enemy = world.spawnUnitAt("enemy", "soldier", 500, 450);

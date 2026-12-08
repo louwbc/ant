@@ -11,17 +11,20 @@ import {
 import { createRng, type Rng } from "./rng";
 import { TerrainGrid } from "./terrain";
 import { TrailField } from "./trail";
-import type { Vec2 } from "./types";
+import type { UnitKind, Vec2 } from "./types";
+
+export type { UnitKind } from "./types";
 
 export const STROKE_LIFE = 20;
 export const BRUSH_RADIUS = 60;
 export const CARRY = 3;
 export const WORKER_COST = 15;
 export const SOLDIER_COST = 30;
+export const SPITTER_COST = 55;
+export const TANK_COST = 90;
 export const NODE_RADIUS = 34;
 
 export type Team = "player" | "enemy";
-export type UnitKind = "worker" | "soldier";
 export type UnitState = "seek" | "toNode" | "toNest";
 export type Objective = "collect" | "destroy";
 
@@ -76,6 +79,19 @@ export interface Stroke {
   maxLife: number;
 }
 
+export interface Projectile {
+  x: number;
+  y: number;
+  tx: number;
+  ty: number;
+  speed: number;
+  team: Team;
+  kind: UnitKind;
+  damage: number;
+  radius: number;
+  targetId: number;
+}
+
 export interface WorldOptions {
   width: number;
   height: number;
@@ -122,6 +138,8 @@ export class World {
   readonly hits: Array<{ x: number; y: number; flank: number }> = [];
   /** 本帧死亡事件（渲染用） */
   readonly deaths: Array<{ x: number; y: number; team: Team }> = [];
+  /** 飞行中的酸液弹 */
+  readonly projectiles: Projectile[] = [];
 
   private readonly rng: Rng;
   private readonly enemySpawn: EnemySpawn | null;
@@ -198,11 +216,23 @@ export class World {
   }
 
   spawnSoldier(): boolean {
-    if (this.over || this.food < SOLDIER_COST) {
+    return this.spawnPlayer("soldier", SOLDIER_COST);
+  }
+
+  spawnSpitter(): boolean {
+    return this.spawnPlayer("spitter", SPITTER_COST);
+  }
+
+  spawnTank(): boolean {
+    return this.spawnPlayer("tank", TANK_COST);
+  }
+
+  private spawnPlayer(kind: UnitKind, cost: number): boolean {
+    if (this.over || this.food < cost) {
       return false;
     }
-    this.food -= SOLDIER_COST;
-    this.spawnUnitAt("player", "soldier", this.playerNest.x, this.playerNest.y);
+    this.food -= cost;
+    this.spawnUnitAt("player", kind, this.playerNest.x, this.playerNest.y);
     return true;
   }
 
@@ -320,8 +350,41 @@ export class World {
       this.updateUnit(unit, dt);
     }
 
+    this.updateProjectiles(dt);
     this.removeDead();
     this.checkEnd();
+  }
+
+  private updateProjectiles(dt: number): void {
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i]!;
+      const dx = p.tx - p.x;
+      const dy = p.ty - p.y;
+      const dist = Math.hypot(dx, dy);
+      const step = p.speed * dt;
+      if (dist <= step + 6) {
+        this.projectiles.splice(i, 1);
+        this.applySplash(p);
+      } else {
+        p.x += (dx / dist) * step;
+        p.y += (dy / dist) * step;
+      }
+    }
+  }
+
+  private applySplash(p: Projectile): void {
+    this.hits.push({ x: p.tx, y: p.ty, flank: 1 });
+    for (const unit of this.ants) {
+      if (unit.team === p.team || unit.hp <= 0) {
+        continue;
+      }
+      if (Math.hypot(unit.x - p.tx, unit.y - p.ty) > p.radius) {
+        continue;
+      }
+      const mul = unit.id === p.targetId ? 1 : 0.6;
+      unit.hp = Math.max(0, unit.hp - p.damage * mul);
+      unit.hitFlash = HIT_FLASH_TIME;
+    }
   }
 
   private spawnEnemy(dt: number): void {
@@ -420,7 +483,11 @@ export class World {
         this.garrison(unit, dt);
         return;
       }
-      if (Math.hypot(unit.x - target.x, unit.y - target.y) <= ATTACK_RANGE + 12) {
+      const reach =
+        UNIT_STATS[unit.kind].range > 0
+          ? UNIT_STATS[unit.kind].range
+          : ATTACK_RANGE;
+      if (Math.hypot(unit.x - target.x, unit.y - target.y) <= reach + 12) {
         this.attackUnit(unit, target);
       } else {
         this.moveToward(unit, target, dt);
@@ -474,14 +541,44 @@ export class World {
     if (attacker.attackCooldown > 0) {
       return;
     }
+    const stats = UNIT_STATS[attacker.kind];
     const flank = flankMultiplier(attacker, target);
-    const damage = UNIT_STATS[attacker.kind].dps * ATTACK_INTERVAL * flank;
-    target.hp = Math.max(0, target.hp - damage);
-    target.hitFlash = HIT_FLASH_TIME;
     attacker.attackCooldown = ATTACK_INTERVAL;
     attacker.biteTimer = BITE_TIME;
     attacker.angle = Math.atan2(target.y - attacker.y, target.x - attacker.x);
+
+    if (stats.range > 0) {
+      // 远程：发射酸液弹，落点范围伤害
+      this.projectiles.push({
+        x: attacker.x,
+        y: attacker.y,
+        tx: target.x,
+        ty: target.y,
+        speed: 320,
+        team: attacker.team,
+        kind: attacker.kind,
+        damage: stats.dps * ATTACK_INTERVAL * flank,
+        radius: 40,
+        targetId: target.id,
+      });
+      return;
+    }
+
+    const damage = stats.dps * ATTACK_INTERVAL * flank;
+    target.hp = Math.max(0, target.hp - damage);
+    target.hitFlash = HIT_FLASH_TIME;
     this.hits.push({ x: target.x, y: target.y, flank });
+
+    // 甲壳蚁撞击：把目标顶开一点
+    if (attacker.kind === "tank") {
+      const push = 8;
+      const angle = Math.atan2(target.y - attacker.y, target.x - attacker.x);
+      this.tryMove(
+        target,
+        Math.cos(angle) * push,
+        Math.sin(angle) * push,
+      );
+    }
   }
 
   private attackNest(attacker: Unit, nest: Nest): void {

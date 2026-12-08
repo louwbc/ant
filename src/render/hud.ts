@@ -1,4 +1,11 @@
-import { SOLDIER_COST, WORKER_COST, type World } from "../core/world";
+import {
+  SOLDIER_COST,
+  SPITTER_COST,
+  TANK_COST,
+  WORKER_COST,
+  type UnitKind,
+  type World,
+} from "../core/world";
 
 interface Rect {
   x: number;
@@ -35,15 +42,29 @@ export class Hud {
     private readonly height: number,
   ) {}
 
-  private workerRect(): Rect {
-    if (this.hasEnemy) {
-      return { x: this.width - 2 * 166 - 24, y: this.height - 104, w: 156, h: 66 };
-    }
-    return { x: this.width - 214, y: this.height - 104, w: 190, h: 66 };
-  }
-
-  private soldierRect(): Rect {
-    return { x: this.width - 166 - 24, y: this.height - 104, w: 156, h: 66 };
+  private unitDefs(world: World): Array<{
+    kind: UnitKind;
+    label: string;
+    cost: number;
+    rect: Rect;
+  }> {
+    const all: Array<{ kind: UnitKind; label: string; cost: number }> = [
+      { kind: "worker", label: "孵工蚁", cost: WORKER_COST },
+      { kind: "soldier", label: "孵兵蚁", cost: SOLDIER_COST },
+      { kind: "spitter", label: "孵喷酸蚁", cost: SPITTER_COST },
+      { kind: "tank", label: "孵甲壳蚁", cost: TANK_COST },
+    ];
+    const defs = world.enemyNest ? all : all.slice(0, 1);
+    const gap = 8;
+    const w = defs.length === 1 ? 190 : 132;
+    const total = defs.length * w + (defs.length - 1) * gap;
+    let x = this.width - total - 24;
+    const y = this.height - 104;
+    return defs.map((d) => {
+      const rect = { x, y, w, h: 66 };
+      x += w + gap;
+      return { ...d, rect };
+    });
   }
 
   private resultRect(): Rect {
@@ -62,7 +83,7 @@ export class Hud {
     y: number,
     world: World,
     hasNext: boolean,
-  ): "worker" | "soldier" | "restart" | "next" | null {
+  ): UnitKind | "restart" | "next" | null {
     this.worldRef = world;
     if (world.over) {
       if (this.inside(x, y, this.resultRect())) {
@@ -70,11 +91,10 @@ export class Hud {
       }
       return null;
     }
-    if (this.inside(x, y, this.workerRect())) {
-      return "worker";
-    }
-    if (world.enemyNest && this.inside(x, y, this.soldierRect())) {
-      return "soldier";
+    for (const def of this.unitDefs(world)) {
+      if (this.inside(x, y, def.rect)) {
+        return def.kind;
+      }
     }
     return null;
   }
@@ -87,9 +107,9 @@ export class Hud {
     this.worldRef = world;
     this.drawTop(ctx, world);
     this.drawResources(ctx, world);
-    this.drawWorkerButton(ctx, world);
-    if (world.enemyNest) {
-      this.drawSoldierButton(ctx, world);
+    for (const def of this.unitDefs(world)) {
+      const affordable = world.food >= def.cost && !world.over;
+      this.drawButton(ctx, def.rect, def.label, def.cost, affordable);
     }
     this.drawHint(ctx, world);
     if (world.over) {
@@ -179,7 +199,7 @@ export class Hud {
   private drawResources(ctx: CanvasRenderingContext2D, world: World): void {
     const x = 20;
     const y = this.height - 104;
-    const w = 250;
+    const w = 300;
     const h = 84;
 
     ctx.fillStyle = "rgba(18,13,38,.82)";
@@ -205,24 +225,11 @@ export class Hud {
 
     ctx.fillStyle = "rgba(200,190,230,.75)";
     ctx.font = '13px "PingFang SC", sans-serif';
-    const soldiers = world.countKind("player", "soldier");
     ctx.fillText(
-      `工蚁 ${world.workerCount}  兵蚁 ${soldiers}`,
+      `工${world.workerCount}  兵${world.countKind("player", "soldier")}  酸${world.countKind("player", "spitter")}  甲${world.countKind("player", "tank")}`,
       x + 24,
       y + 66,
     );
-  }
-
-  private drawWorkerButton(ctx: CanvasRenderingContext2D, world: World): void {
-    const r = this.workerRect();
-    const affordable = world.food >= WORKER_COST && !world.over;
-    this.drawButton(ctx, r, "孵工蚁", WORKER_COST, affordable);
-  }
-
-  private drawSoldierButton(ctx: CanvasRenderingContext2D, world: World): void {
-    const r = this.soldierRect();
-    const affordable = world.food >= SOLDIER_COST && !world.over;
-    this.drawButton(ctx, r, "孵兵蚁", SOLDIER_COST, affordable);
   }
 
   private drawButton(
