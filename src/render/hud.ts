@@ -274,7 +274,7 @@ export class Hud {
     }
 
     if (world.enemyNest && world.enemyNest.hp > 0) {
-      this.hintText(ctx, "画一条到敌方蚁巢的线，士兵才会出击", "沿线推进的士兵会从侧后攻击敌人");
+      this.hintText(ctx, "画一条到敌方蚁巢的线，士兵才会出击", "沿线的士兵只打挡路的敌人，可以绕开主力");
       return;
     }
 

@@ -350,6 +350,30 @@ describe("战斗", () => {
     expect(world.over).toEqual({ win: true, reason: "target" });
   });
 
+  it("沿线推进时只打挡路的敌人，不被侧后方敌人拽走", () => {
+    const world = makeWorld({
+      startWorkers: 0,
+      enemyNest: { x: 1400, y: 450 }, 
+    });
+    const player = world.spawnUnitAt("player", "soldier", 400, 450);
+    player.x = 400;
+    player.y = 450;
+    const enemy = world.spawnUnitAt("enemy", "soldier", 320, 450);
+    enemy.x = 320;
+    enemy.y = 450;
+    enemy.angle = 0;
+
+    world.beginStroke(380, 450);
+    world.extendStroke(1360, 450);
+    world.endStroke();
+
+    const x0 = player.x;
+    for (let i = 0; i < 60; i++) {
+      world.step(1 / 60);
+    }
+    expect(player.x).toBeGreaterThan(x0 + 20);
+  });
+
   it("敌方会按配置刷兵", () => {
     const world = makeWorld({
       startWorkers: 0,

@@ -79,13 +79,14 @@ export class TrailField {
             strength = 1 - d / radius;
           }
           const idx = gy * this.cols + gx;
+          // 进攻线标记独立写入：避免 Float32 精度导致等于判断失败
+          if (combat && strength > this.combat[idx]!) {
+            this.combat[idx] = strength;
+          }
           if (strength >= this.power[idx]!) {
             this.dirX[idx] = ux;
             this.dirY[idx] = uy;
             this.power[idx] = strength;
-            if (combat) {
-              this.combat[idx] = strength;
-            }
           }
         }
       }

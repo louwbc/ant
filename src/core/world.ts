@@ -476,22 +476,32 @@ export class World {
   }
 
   private updateSoldier(unit: Unit, dt: number): void {
-    const defendRange = unit.team === "player" && !unit.committed ? 340 : AGGRO_RANGE;
-    const target = this.nearestEnemy(unit, defendRange);
+    const stats = UNIT_STATS[unit.kind];
+    // 玩家士兵在进攻线上时，只理会近处"挡路"的敌人，其余情况才自由索敌
+    const onCombatTrail =
+      unit.team === "player" &&
+      this.field.sampleCombat(unit.x, unit.y) > 0.05;
+    const engageRange =
+      unit.team === "player"
+        ? onCombatTrail
+          ? Math.max(45, stats.range + 10)
+          : unit.committed
+            ? AGGRO_RANGE
+            : 340
+        : AGGRO_RANGE;
+    const target = this.nearestEnemy(unit, engageRange);
     if (target) {
       // 未出击的士兵不追出家门太远，避免被敌人一路钓到对方巢穴
       if (
         unit.team === "player" &&
         !unit.committed &&
+        !onCombatTrail &&
         Math.hypot(unit.x - this.playerNest.x, unit.y - this.playerNest.y) > 340
       ) {
         this.garrison(unit, dt);
         return;
       }
-      const reach =
-        UNIT_STATS[unit.kind].range > 0
-          ? UNIT_STATS[unit.kind].range
-          : ATTACK_RANGE;
+      const reach = stats.range > 0 ? stats.range : ATTACK_RANGE;
       if (Math.hypot(unit.x - target.x, unit.y - target.y) <= reach + 12) {
         this.attackUnit(unit, target);
       } else {
