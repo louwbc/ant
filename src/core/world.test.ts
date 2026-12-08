@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { TerrainGrid } from "./terrain";
 import { World } from "./world";
 
 const W = 1600;
@@ -51,16 +52,16 @@ describe("世界", () => {
     expect(Math.abs(ant.y - 450)).toBeLessThan(10);
   });
 
-  it("没有信息素时工蚁原地不动", () => {
+  it("没有信息素时工蚁回巢待命，不会乱走", () => {
     const world = makeWorld();
     const ant = world.ants[0]!;
     ant.x = 400;
     ant.y = 450;
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 5 * 60; i++) {
       world.step(1 / 60);
     }
-    expect(ant.x).toBeCloseTo(400, 5);
-    expect(ant.y).toBeCloseTo(450, 5);
+    const distToNest = Math.hypot(ant.x - world.nest.x, ant.y - world.nest.y);
+    expect(distToNest).toBeLessThan(80);
   });
 
   it("路线过期后信息素归零", () => {
@@ -160,5 +161,61 @@ describe("世界", () => {
     world.time = 90;
     world.step(1 / 60);
     expect(world.over).toEqual({ win: false, reason: "time" });
+  });
+});
+
+describe("地形与信息素", () => {
+  it("岩层会挡住工蚁", () => {
+    const terrain = new TerrainGrid(1600, 900, 32);
+    terrain.setRect("rock", 27, 0, 2, 28);
+    const world = makeWorld({ terrain, startWorkers: 1 });
+    const ant = world.ants[0]!;
+    ant.x = 800;
+    ant.y = 450;
+
+    world.beginStroke(700, 450);
+    world.extendStroke(1000, 450);
+    world.endStroke();
+
+    for (let i = 0; i < 120; i++) {
+      world.step(1 / 60);
+    }
+    expect(ant.x).toBeLessThan(27 * 32);
+  });
+
+  it("信息素不会画到岩层上", () => {
+    const terrain = new TerrainGrid(1600, 900, 32);
+    terrain.setRect("rock", 27, 0, 2, 28);
+    const world = makeWorld({ terrain });
+
+    world.beginStroke(700, 450);
+    world.extendStroke(1000, 450);
+    world.endStroke();
+
+    expect(world.field.sample(880, 450).strength).toBe(0);
+    expect(world.field.sample(800, 450).strength).toBeGreaterThan(0);
+  });
+
+  it("草丛会降低移动速度", () => {
+    const plain = new TerrainGrid(1600, 900, 32);
+    const grass = new TerrainGrid(1600, 900, 32);
+    grass.setRect("grass", 0, 0, 50, 28);
+
+    const a = makeWorld({ terrain: plain, startWorkers: 1 });
+    const b = makeWorld({ terrain: grass, startWorkers: 1 });
+    a.ants[0]!.x = 400;
+    a.ants[0]!.y = 450;
+    b.ants[0]!.x = 400;
+    b.ants[0]!.y = 450;
+    a.ants[0]!.state = "toNest";
+    b.ants[0]!.state = "toNest";
+    a.ants[0]!.carrying = 1;
+    b.ants[0]!.carrying = 1;
+
+    for (let i = 0; i < 60; i++) {
+      a.step(1 / 60);
+      b.step(1 / 60);
+    }
+    expect(b.ants[0]!.x).toBeGreaterThan(a.ants[0]!.x);
   });
 });

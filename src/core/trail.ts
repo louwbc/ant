@@ -36,6 +36,7 @@ export class TrailField {
     x2: number,
     y2: number,
     radius = 0,
+    avoid?: (x: number, y: number) => boolean,
   ): void {
     const dx = x2 - x1;
     const dy = y2 - y1;
@@ -62,9 +63,12 @@ export class TrailField {
             continue;
           }
           let strength = 1;
+          const wx = (gx + 0.5) * this.cellSize;
+          const wy = (gy + 0.5) * this.cellSize;
+          if (avoid?.(wx, wy)) {
+            continue;
+          }
           if (radius > 0) {
-            const wx = (gx + 0.5) * this.cellSize;
-            const wy = (gy + 0.5) * this.cellSize;
             const d = Math.hypot(wx - x, wy - y);
             if (d > radius) {
               continue;
@@ -96,14 +100,28 @@ export class TrailField {
     };
   }
 
-  step(dt: number, life: number): void {
-    const decay = life > 0 ? dt / life : 1;
+  step(
+    dt: number,
+    life: number,
+    decayMulAt?: (x: number, y: number) => number,
+  ): void {
+    const base = life > 0 ? dt / life : 1;
     for (let i = 0; i < this.power.length; i++) {
       const p = this.power[i]!;
-      if (p > 0) {
-        const next = p - decay;
-        this.power[i] = next > 0 ? next : 0;
+      if (p <= 0) {
+        continue;
       }
+      let mul = 1;
+      if (decayMulAt) {
+        const cx = i % this.cols;
+        const cy = Math.floor(i / this.cols);
+        mul = decayMulAt(
+          (cx + 0.5) * this.cellSize,
+          (cy + 0.5) * this.cellSize,
+        );
+      }
+      const next = p - base * mul;
+      this.power[i] = next > 0 ? next : 0;
     }
   }
 

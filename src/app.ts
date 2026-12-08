@@ -64,15 +64,17 @@ export class App {
 
   /** 仅用于演示/截图：从巢口画一条线到第一个食物堆 */
   drawDemoStroke(): void {
-    const node = this.world.nodes[0];
+    const node = this.world.nodes[this.world.nodes.length - 1];
     if (!node) {
       return;
     }
     const nest = this.world.nest;
+    // 穿过岩墙缺口，展示地形对路线的影响
     this.world.beginStroke(nest.x + 50, nest.y);
-    this.world.extendStroke(nest.x + 200, nest.y - 60);
-    this.world.extendStroke(420, 370);
-    this.world.extendStroke(560, 320);
+    this.world.extendStroke(400, 500);
+    this.world.extendStroke(700, 470);
+    this.world.extendStroke(860, 430);
+    this.world.extendStroke(980, 420);
     this.world.extendStroke(node.x, node.y);
     this.world.endStroke();
   }

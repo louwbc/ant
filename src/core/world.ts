@@ -1,4 +1,5 @@
 import { createRng, type Rng } from "./rng";
+import { TerrainGrid } from "./terrain";
 import { TrailField } from "./trail";
 import type { Vec2 } from "./types";
 
@@ -45,6 +46,8 @@ export interface WorldOptions {
   timeLimit?: number;
   target?: number;
   nodes?: Array<{ x: number; y: number; food: number }>;
+  terrain?: TerrainGrid;
+  nest?: Vec2;
 }
 
 export interface WorldResult {
@@ -56,6 +59,7 @@ export class World {
   readonly width: number;
   readonly height: number;
   readonly field: TrailField;
+  readonly terrain: TerrainGrid;
   readonly nest: Vec2;
   readonly target: number;
   readonly timeLimit: number;
@@ -77,8 +81,9 @@ export class World {
     this.width = options.width;
     this.height = options.height;
     this.field = new TrailField(this.width, this.height, 24);
+    this.terrain = options.terrain ?? new TerrainGrid(this.width, this.height, 32);
     this.rng = createRng(options.seed ?? 1);
-    this.nest = { x: 180, y: this.height / 2 };
+    this.nest = options.nest ?? { x: 180, y: this.height / 2 };
     this.food = options.startFood ?? 0;
     this.target = options.target ?? 100;
     this.timeLimit = options.timeLimit ?? 90;
@@ -129,7 +134,14 @@ export class World {
     if (Math.hypot(x - last.x, y - last.y) < 2) {
       return;
     }
-    this.field.paintSegment(last.x, last.y, x, y, BRUSH_RADIUS);
+    this.field.paintSegment(
+      last.x,
+      last.y,
+      x,
+      y,
+      BRUSH_RADIUS,
+      (px, py) => this.terrain.isBlocked(px, py),
+    );
     stroke.points.push({ x, y });
   }
 
@@ -151,7 +163,9 @@ export class World {
       stroke.life -= dt;
     }
     this.strokes = this.strokes.filter((s) => s.life > 0);
-    this.field.step(dt, STROKE_LIFE);
+    this.field.step(dt, STROKE_LIFE, (x, y) =>
+      this.terrain.trailDecayMulAt(x, y),
+    );
 
     for (const ant of this.ants) {
       this.updateWorker(ant, dt);
@@ -226,7 +240,13 @@ export class World {
       ant.state = "toNode";
       return;
     }
-    this.followTrail(ant, dt);
+    if (this.followTrail(ant, dt)) {
+      return;
+    }
+    // 无事可做的工蚁回巢待命，方便玩家画新线重新调度
+    if (Math.hypot(ant.x - this.nest.x, ant.y - this.nest.y) > 70) {
+      this.moveToward(ant, this.nest, dt);
+    }
   }
 
   private findNode(id: number | null): FoodNode | null {
@@ -256,10 +276,9 @@ export class World {
       return;
     }
     ant.angle = Math.atan2(dy, dx);
-    const step = Math.min(ant.speed * dt, len);
-    ant.x += (dx / len) * step;
-    ant.y += (dy / len) * step;
-    this.clampAnt(ant);
+    const speed = ant.speed * this.terrain.speedMulAt(ant.x, ant.y);
+    const step = Math.min(speed * dt, len);
+    this.tryMove(ant, (dx / len) * step, (dy / len) * step);
   }
 
   private followTrail(ant: Ant, dt: number): boolean {
@@ -273,10 +292,25 @@ export class World {
     const len = Math.hypot(dx, dy) || 1;
 
     ant.angle = Math.atan2(dy, dx);
-    ant.x += (dx / len) * ant.speed * dt;
-    ant.y += (dy / len) * ant.speed * dt;
-    this.clampAnt(ant);
+    const speed = ant.speed * this.terrain.speedMulAt(ant.x, ant.y);
+    this.tryMove(ant, (dx / len) * speed * dt, (dy / len) * speed * dt);
     return true;
+  }
+
+  /** 先尝试整体移动，再尝试沿单轴滑行；都失败就停下 */
+  private tryMove(ant: Ant, vx: number, vy: number): void {
+    if (!this.terrain.isBlocked(ant.x + vx, ant.y + vy)) {
+      ant.x += vx;
+      ant.y += vy;
+    } else {
+      if (!this.terrain.isBlocked(ant.x + vx, ant.y)) {
+        ant.x += vx;
+      }
+      if (!this.terrain.isBlocked(ant.x, ant.y + vy)) {
+        ant.y += vy;
+      }
+    }
+    this.clampAnt(ant);
   }
 
   private clampAnt(ant: Ant): void {

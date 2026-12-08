@@ -243,6 +243,7 @@ export class Renderer {
       return seed / 4294967296;
     };
 
+    // 地表色斑
     for (let i = 0; i < 70; i++) {
       const x = rnd() * this.world.width;
       const y = rnd() * this.world.height;
@@ -255,36 +256,99 @@ export class Renderer {
     }
     g.globalAlpha = 1;
 
-    const rocks: Array<[number, number, number]> = [
-      [320, 180, 1],
-      [1180, 700, 1.1],
-      [760, 140, 0.75],
-      [520, 760, 0.85],
-      [1380, 240, 0.7],
-    ];
-    for (const [x, y, s] of rocks) {
-      g.save();
-      g.translate(x, y);
-      g.scale(s, s);
-      g.fillStyle = "rgba(0,0,0,.28)";
-      g.beginPath();
-      g.ellipse(6, 14, 50, 17, 0, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = "#5b6070";
-      g.strokeStyle = "#393d49";
-      g.lineWidth = 3;
-      g.beginPath();
-      g.moveTo(-44, -8);
-      g.lineTo(-22, -34);
-      g.lineTo(18, -38);
-      g.lineTo(46, -12);
-      g.lineTo(34, 18);
-      g.lineTo(-12, 24);
-      g.lineTo(-40, 12);
-      g.closePath();
-      g.fill();
-      g.stroke();
-      g.restore();
+    const terrain = this.world.terrain;
+    const cell = terrain.cellSize;
+
+    // 先画可通行的特殊地面（草、泥、水），岩石最后盖上去
+    for (let cy = 0; cy < terrain.rows; cy++) {
+      for (let cx = 0; cx < terrain.cols; cx++) {
+        const type = terrain.typeAtCell(cx, cy);
+        const x = cx * cell;
+        const y = cy * cell;
+
+        if (type === "grass") {
+          g.fillStyle = "rgba(86,124,56,.5)";
+          g.fillRect(x - 1, y - 1, cell + 2, cell + 2);
+          g.strokeStyle = "rgba(120,160,80,.55)";
+          g.lineWidth = 1.6;
+          for (let i = 0; i < 3; i++) {
+            const bx = x + 6 + rnd() * (cell - 12);
+            const by = y + cell - 4;
+            g.beginPath();
+            g.moveTo(bx, by);
+            g.quadraticCurveTo(bx + (rnd() - 0.5) * 8, by - 12, bx + (rnd() - 0.5) * 14, by - 20);
+            g.stroke();
+          }
+        } else if (type === "mud") {
+          g.fillStyle = "rgba(92,66,40,.6)";
+          g.fillRect(x - 1, y - 1, cell + 2, cell + 2);
+          g.fillStyle = "rgba(140,104,62,.45)";
+          for (let i = 0; i < 4; i++) {
+            g.beginPath();
+            g.arc(x + 4 + rnd() * (cell - 8), y + 4 + rnd() * (cell - 8), 1 + rnd() * 1.6, 0, Math.PI * 2);
+            g.fill();
+          }
+        } else if (type === "water") {
+          g.fillStyle = "rgba(48,104,140,.72)";
+          g.fillRect(x - 1, y - 1, cell + 2, cell + 2);
+          g.strokeStyle = "rgba(150,210,235,.35)";
+          g.lineWidth = 1.2;
+          for (let i = 0; i < 2; i++) {
+            const wy = y + 8 + i * 12;
+            g.beginPath();
+            g.moveTo(x + 3, wy);
+            g.quadraticCurveTo(x + cell / 2, wy - 3, x + cell - 3, wy);
+            g.stroke();
+          }
+        }
+      }
+    }
+
+    // 岩石：先铺暗底把整片墙连起来，再叠不规则岩块
+    g.fillStyle = "#343947";
+    for (let cy = 0; cy < terrain.rows; cy++) {
+      for (let cx = 0; cx < terrain.cols; cx++) {
+        if (terrain.typeAtCell(cx, cy) !== "rock") {
+          continue;
+        }
+        g.fillRect(cx * cell - 1, cy * cell - 1, cell + 2, cell + 2);
+      }
+    }
+
+    for (let cy = 0; cy < terrain.rows; cy++) {
+      for (let cx = 0; cx < terrain.cols; cx++) {
+        if (terrain.typeAtCell(cx, cy) !== "rock") {
+          continue;
+        }
+        const x = cx * cell + cell / 2 + (rnd() - 0.5) * 10;
+        const y = cy * cell + cell / 2 + (rnd() - 0.5) * 10;
+        const r = cell * 0.72 + rnd() * 6;
+        const grad = g.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.15, x, y, r);
+        grad.addColorStop(0, "#78809a");
+        grad.addColorStop(1, "#454a5b");
+        g.fillStyle = grad;
+        g.beginPath();
+        g.arc(x, y, r, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+
+    // 顶部亮边，让岩墙有体积感
+    g.strokeStyle = "rgba(160,170,195,.25)";
+    g.lineWidth = 2;
+    for (let cy = 0; cy < terrain.rows; cy++) {
+      for (let cx = 0; cx < terrain.cols; cx++) {
+        if (terrain.typeAtCell(cx, cy) !== "rock") {
+          continue;
+        }
+        if (terrain.typeAtCell(cx, cy - 1) === "rock") {
+          continue;
+        }
+        g.beginPath();
+        g.moveTo(cx * cell, cy * cell + 2);
+        g.lineTo(cx * cell + cell, cy * cell + 2);
+        g.stroke();
+      }
     }
 
     return canvas;
