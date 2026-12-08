@@ -218,6 +218,14 @@ export class Renderer {
       sprite.width,
       sprite.height,
     );
+
+    // 工蚁叼着食物时，嘴边多一颗琥珀色颗粒
+    if (ant.kind === "worker" && ant.carrying > 0) {
+      ctx.fillStyle = "#ffe08a";
+      ctx.beginPath();
+      ctx.arc(sprite.width * 0.32, 0, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
 
