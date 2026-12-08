@@ -1,6 +1,9 @@
 import {
   AGGRO_RANGE,
+  ATTACK_INTERVAL,
   ATTACK_RANGE,
+  BITE_TIME,
+  HIT_FLASH_TIME,
   NEST_RANGE,
   UNIT_STATS,
   flankMultiplier,
@@ -37,6 +40,12 @@ export interface Unit {
   carrying: number;
   /** 是否已经被路线派出（派出后会持续推进，直到战斗结束） */
   committed: boolean;
+  /** 攻击冷却（秒） */
+  attackCooldown: number;
+  /** 前扑动作剩余时间（秒） */
+  biteTimer: number;
+  /** 受击闪白剩余时间（秒） */
+  hitFlash: number;
 }
 
 export interface FoodNode {
@@ -108,6 +117,11 @@ export class World {
   collected = 0;
   time = 0;
   over: WorldResult | null = null;
+
+  /** 本帧命中事件（渲染用） */
+  readonly hits: Array<{ x: number; y: number; flank: number }> = [];
+  /** 本帧死亡事件（渲染用） */
+  readonly deaths: Array<{ x: number; y: number; team: Team }> = [];
 
   private readonly rng: Rng;
   private readonly enemySpawn: EnemySpawn | null;
@@ -210,6 +224,9 @@ export class World {
       nodeId: null,
       carrying: 0,
       committed: false,
+      attackCooldown: this.rng.next() * 0.3,
+      biteTimer: 0,
+      hitFlash: 0,
     };
     this.ants.push(unit);
     return unit;
@@ -294,9 +311,13 @@ export class World {
     this.spawnEnemy(dt);
 
     for (const unit of this.ants) {
-      if (unit.hp > 0) {
-        this.updateUnit(unit, dt);
+      if (unit.hp <= 0) {
+        continue;
       }
+      unit.attackCooldown = Math.max(0, unit.attackCooldown - dt);
+      unit.biteTimer = Math.max(0, unit.biteTimer - dt);
+      unit.hitFlash = Math.max(0, unit.hitFlash - dt);
+      this.updateUnit(unit, dt);
     }
 
     this.removeDead();
@@ -400,7 +421,7 @@ export class World {
         return;
       }
       if (Math.hypot(unit.x - target.x, unit.y - target.y) <= ATTACK_RANGE + 12) {
-        this.attackUnit(unit, target, dt);
+        this.attackUnit(unit, target);
       } else {
         this.moveToward(unit, target, dt);
       }
@@ -416,7 +437,7 @@ export class World {
     }
 
     if (Math.hypot(unit.x - enemyNest.x, unit.y - enemyNest.y) <= NEST_RANGE) {
-      this.attackNest(unit, enemyNest, dt);
+      this.attackNest(unit, enemyNest);
       return;
     }
 
@@ -449,16 +470,30 @@ export class World {
     }
   }
 
-  private attackUnit(attacker: Unit, target: Unit, dt: number): void {
+  private attackUnit(attacker: Unit, target: Unit): void {
+    if (attacker.attackCooldown > 0) {
+      return;
+    }
     const flank = flankMultiplier(attacker, target);
-    const damage = UNIT_STATS[attacker.kind].dps * flank * dt;
+    const damage = UNIT_STATS[attacker.kind].dps * ATTACK_INTERVAL * flank;
     target.hp = Math.max(0, target.hp - damage);
+    target.hitFlash = HIT_FLASH_TIME;
+    attacker.attackCooldown = ATTACK_INTERVAL;
+    attacker.biteTimer = BITE_TIME;
     attacker.angle = Math.atan2(target.y - attacker.y, target.x - attacker.x);
+    this.hits.push({ x: target.x, y: target.y, flank });
   }
 
-  private attackNest(attacker: Unit, nest: Nest, dt: number): void {
-    nest.hp = Math.max(0, nest.hp - UNIT_STATS[attacker.kind].dps * dt);
+  private attackNest(attacker: Unit, nest: Nest): void {
+    if (attacker.attackCooldown > 0) {
+      return;
+    }
+    const damage = UNIT_STATS[attacker.kind].dps * ATTACK_INTERVAL;
+    nest.hp = Math.max(0, nest.hp - damage);
+    attacker.attackCooldown = ATTACK_INTERVAL;
+    attacker.biteTimer = BITE_TIME;
     attacker.angle = Math.atan2(nest.y - attacker.y, nest.x - attacker.x);
+    this.hits.push({ x: nest.x, y: nest.y, flank: 1 });
   }
 
   private nearestEnemy(unit: Unit, range: number): Unit | null {
@@ -481,7 +516,9 @@ export class World {
 
   private removeDead(): void {
     for (let i = this.ants.length - 1; i >= 0; i--) {
-      if (this.ants[i]!.hp <= 0) {
+      const unit = this.ants[i]!;
+      if (unit.hp <= 0) {
+        this.deaths.push({ x: unit.x, y: unit.y, team: unit.team });
         this.ants.splice(i, 1);
       }
     }

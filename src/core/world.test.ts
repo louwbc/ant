@@ -221,6 +221,51 @@ describe("地形与信息素", () => {
 });
 
 describe("战斗", () => {
+  it("战斗按节奏出招，不是持续掉血", () => {
+    const world = makeWorld({ startWorkers: 0 });
+    const enemy = world.spawnUnitAt("enemy", "soldier", 500, 450);
+    enemy.x = 500;
+    enemy.y = 450;
+    enemy.angle = Math.PI;
+    const player = world.spawnUnitAt("player", "soldier", 470, 450);
+    player.x = 470;
+    player.y = 450;
+    player.angle = 0;
+    enemy.attackCooldown = 0;
+    player.attackCooldown = 0;
+
+    world.step(1 / 60);
+    const firstHp = enemy.hp;
+    expect(firstHp).toBeLessThan(55);
+    expect(enemy.hitFlash).toBeGreaterThan(0);
+    expect(world.hits.length).toBeGreaterThan(0);
+
+    world.step(0.2);
+    expect(enemy.hp).toBe(firstHp);
+
+    world.step(0.45);
+    expect(enemy.hp).toBeLessThan(firstHp);
+  });
+
+  it("单位死亡会产生死亡事件", () => {
+    const world = makeWorld({ startWorkers: 0 });
+    const enemy = world.spawnUnitAt("enemy", "soldier", 500, 450);
+    enemy.x = 500;
+    enemy.y = 450;
+    enemy.angle = Math.PI;
+    const a = world.spawnUnitAt("player", "soldier", 470, 450);
+    a.x = 470;
+    a.y = 450;
+    const b = world.spawnUnitAt("player", "soldier", 530, 450);
+    b.x = 530;
+    b.y = 450;
+
+    for (let i = 0; i < 8 * 60; i++) {
+      world.step(1 / 60);
+    }
+    expect(world.deaths.length).toBeGreaterThan(0);
+  });
+
   it("两个士兵能围杀一个敌方士兵", () => {
     const world = makeWorld({ startWorkers: 0 });
     const enemy = world.spawnUnitAt("enemy", "soldier", 500, 450);

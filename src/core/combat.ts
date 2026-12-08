@@ -10,6 +10,10 @@ export const UNIT_STATS: Record<"worker" | "soldier", UnitStats> = {
 };
 
 export const ATTACK_RANGE = 24;
+/** 出招间隔：0.6 秒咬一口，让战斗有节奏和动作 */
+export const ATTACK_INTERVAL = 0.6;
+export const BITE_TIME = 0.16;
+export const HIT_FLASH_TIME = 0.12;
 export const AGGRO_RANGE = 110;
 export const NEST_RANGE = 46;
 

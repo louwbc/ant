@@ -1,5 +1,6 @@
 import type { Team, Unit, UnitKind } from "../core/world";
 import { World } from "../core/world";
+import { BITE_TIME, HIT_FLASH_TIME } from "../core/combat";
 import { createAntSprite, type AntSprite } from "./antSprite";
 
 type CanvasFactory = (width: number, height: number) => unknown;
@@ -11,6 +12,23 @@ export class Renderer {
   private readonly terrain: unknown;
   private readonly sprites: Record<Team, Record<UnitKind, AntSprite>>;
   private readonly dpr: number;
+  private particles: Array<{
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    life: number;
+    maxLife: number;
+    color: string;
+    size: number;
+  }> = [];
+  private sparks: Array<{
+    x: number;
+    y: number;
+    flank: number;
+    life: number;
+    maxLife: number;
+  }> = [];
   private readonly viewWidth: number;
   private readonly viewHeight: number;
 
@@ -52,7 +70,7 @@ export class Renderer {
     };
   }
 
-  render(): void {
+  render(dt: number): void {
     const ctx = this.ctx;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.fillStyle = "#0a0814";
@@ -67,6 +85,8 @@ export class Renderer {
     this.drawStrokes();
     this.drawNests();
     this.drawAnts();
+    this.updateEffects(dt);
+    this.drawEffects();
 
     ctx.restore();
 
@@ -208,8 +228,19 @@ export class Renderer {
 
   private drawAnt(ant: Unit, sprite: AntSprite): void {
     const ctx = this.ctx;
+
+    // 出招时向前扑一下
+    let lunge = 0;
+    if (ant.biteTimer > 0) {
+      const t = 1 - ant.biteTimer / BITE_TIME;
+      lunge = Math.sin(t * Math.PI) * 5;
+    }
+
     ctx.save();
-    ctx.translate(ant.x, ant.y);
+    ctx.translate(
+      ant.x + Math.cos(ant.angle) * lunge,
+      ant.y + Math.sin(ant.angle) * lunge,
+    );
     ctx.rotate(ant.angle);
     ctx.drawImage(
       sprite.image as HTMLCanvasElement,
@@ -219,6 +250,16 @@ export class Renderer {
       sprite.height,
     );
 
+    // 受击闪白
+    if (ant.hitFlash > 0) {
+      ctx.globalAlpha = (ant.hitFlash / HIT_FLASH_TIME) * 0.4;
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.ellipse(0, 0, sprite.width * 0.34, sprite.height * 0.3, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+
     // 工蚁叼着食物时，嘴边多一颗琥珀色颗粒
     if (ant.kind === "worker" && ant.carrying > 0) {
       ctx.fillStyle = "#ffe08a";
@@ -227,6 +268,80 @@ export class Renderer {
       ctx.fill();
     }
     ctx.restore();
+  }
+
+  private updateEffects(dt: number): void {
+    for (const hit of this.world.hits) {
+      if (this.sparks.length >= 8) {
+        break;
+      }
+      this.sparks.push({ x: hit.x, y: hit.y, flank: hit.flank, life: 0.18, maxLife: 0.18 });
+    }
+    this.world.hits.length = 0;
+
+    const colors: Record<Team, string> = { player: "#ff9d3d", enemy: "#4fa8ff" };
+    for (const death of this.world.deaths) {
+      for (let i = 0; i < 5; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const speed = 20 + Math.random() * 50;
+        this.particles.push({
+          x: death.x,
+          y: death.y,
+          vx: Math.cos(a) * speed,
+          vy: Math.sin(a) * speed,
+          life: 0.5,
+          maxLife: 0.5,
+          color: colors[death.team],
+          size: 1.5 + Math.random() * 2,
+        });
+      }
+    }
+    this.world.deaths.length = 0;
+
+    for (const p of this.particles) {
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.9;
+      p.vy *= 0.9;
+      p.life -= dt;
+    }
+    this.particles = this.particles.filter((p) => p.life > 0);
+
+    for (const spark of this.sparks) {
+      spark.life -= dt;
+    }
+    this.sparks = this.sparks.filter((s) => s.life > 0);
+  }
+
+  private drawEffects(): void {
+    const ctx = this.ctx;
+
+    for (const spark of this.sparks) {
+      const k = 1 - spark.life / spark.maxLife;
+      const r = 3 + k * 7;
+      ctx.strokeStyle =
+        spark.flank > 1.2
+          ? `rgba(255,226,150,${(1 - k) * 0.9})`
+          : `rgba(255,255,255,${(1 - k) * 0.7})`;
+      ctx.lineWidth = spark.flank > 1.2 ? 1.6 : 1.2;
+      ctx.lineCap = "round";
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2 + k * 0.8;
+        ctx.beginPath();
+        ctx.moveTo(spark.x + Math.cos(a) * r * 0.4, spark.y + Math.sin(a) * r * 0.4);
+        ctx.lineTo(spark.x + Math.cos(a) * r, spark.y + Math.sin(a) * r);
+        ctx.stroke();
+      }
+    }
+
+    for (const p of this.particles) {
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
   }
 
   private drawVignette(): void {

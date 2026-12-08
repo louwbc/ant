@@ -146,7 +146,7 @@ export class App {
       this.acc -= STEP;
     }
 
-    this.renderer.render();
+    this.renderer.render(dt);
     this.hud.draw(
       this.platform.ctx,
       this.world,
