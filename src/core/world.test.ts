@@ -219,3 +219,55 @@ describe("地形与信息素", () => {
     expect(b.ants[0]!.x).toBeGreaterThan(a.ants[0]!.x);
   });
 });
+
+describe("战斗", () => {
+  it("两个士兵能围杀一个敌方士兵", () => {
+    const world = makeWorld({ startWorkers: 0 });
+    const enemy = world.spawnUnitAt("enemy", "soldier", 500, 450);
+    enemy.x = 500;
+    enemy.y = 450;
+    enemy.angle = Math.PI;
+
+    const a = world.spawnUnitAt("player", "soldier", 460, 450);
+    a.x = 460;
+    a.y = 450;
+    const b = world.spawnUnitAt("player", "soldier", 540, 450);
+    b.x = 540;
+    b.y = 450;
+
+    for (let i = 0; i < 6 * 60; i++) {
+      world.step(1 / 60);
+    }
+    expect(world.ants.includes(enemy)).toBe(false);
+  });
+
+  it("士兵会拆掉敌方巢穴并获胜", () => {
+    const world = makeWorld({
+      startWorkers: 0,
+      enemyNest: { x: 420, y: 450, hp: 100 },
+    });
+    world.spawnUnitAt("player", "soldier", 390, 450);
+
+    for (let i = 0; i < 10 * 60; i++) {
+      world.step(1 / 60);
+    }
+    expect(world.enemyNest!.hp).toBe(0);
+    expect(world.over).toEqual({ win: true, reason: "target" });
+  });
+
+  it("敌方会按配置刷兵", () => {
+    const world = makeWorld({
+      startWorkers: 0,
+      enemyNest: { x: 1400, y: 450 },
+      enemySpawn: { interval: 5, maxAlive: 2, startAt: 1 },
+      timeLimit: 60,
+    });
+
+    for (let i = 0; i < 20 * 60; i++) {
+      world.step(1 / 60);
+    }
+    const enemies = world.countKind("enemy", "soldier");
+    expect(enemies).toBeGreaterThan(0);
+    expect(enemies).toBeLessThanOrEqual(2);
+  });
+});

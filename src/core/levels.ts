@@ -1,5 +1,10 @@
 import { TerrainGrid } from "./terrain";
-import { World, type WorldOptions } from "./world";
+import {
+  World,
+  type EnemySpawn,
+  type Objective,
+  type WorldOptions,
+} from "./world";
 
 export interface TerrainRect {
   x: number;
@@ -24,6 +29,10 @@ export interface LevelConfig {
   startWorkers: number;
   nodes: Array<{ x: number; y: number; food: number }>;
   terrain?: TerrainSpec;
+  objective?: Objective;
+  playerNestHp?: number;
+  enemyNest?: { x: number; y: number; hp?: number };
+  enemySpawn?: EnemySpawn;
 }
 
 /** 第 1 关：第一次采集 */
@@ -51,6 +60,36 @@ export const LEVEL_1: LevelConfig = {
     ],
   },
 };
+
+/** 第 2 关：第一次进攻 */
+export const LEVEL_2: LevelConfig = {
+  width: 1600,
+  height: 900,
+  timeLimit: 180,
+  target: 0,
+  startFood: 90,
+  startWorkers: 12,
+  objective: "destroy",
+  playerNestHp: 1400,
+  enemyNest: { x: 1420, y: 450, hp: 1500 },
+  enemySpawn: { interval: 10, maxAlive: 3, startAt: 25 },
+  nodes: [
+    { x: 480, y: 260, food: 280 },
+    { x: 480, y: 640, food: 280 },
+  ],
+  terrain: {
+    rocks: [
+      { x: 24, y: 0, w: 2, h: 9 },
+      { x: 24, y: 18, w: 2, h: 10 },
+    ],
+    grass: [
+      { x: 18, y: 12, w: 4, h: 4 },
+      { x: 30, y: 8, w: 4, h: 4 },
+    ],
+  },
+};
+
+export const LEVELS: LevelConfig[] = [LEVEL_1, LEVEL_2];
 
 export function buildTerrain(level: LevelConfig): TerrainGrid {
   const grid = new TerrainGrid(level.width, level.height, 32);
@@ -84,6 +123,10 @@ export function createWorldFromLevel(level: LevelConfig, seed = 1): World {
     target: level.target,
     nodes: level.nodes,
     terrain: buildTerrain(level),
+    objective: level.objective,
+    playerNestHp: level.playerNestHp,
+    enemyNest: level.enemyNest,
+    enemySpawn: level.enemySpawn,
   };
   return new World(options);
 }

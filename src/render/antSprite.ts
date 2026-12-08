@@ -1,27 +1,45 @@
+import type { Team, UnitKind } from "../core/world";
+
 export interface AntSprite {
   image: unknown;
   width: number;
   height: number;
 }
 
+interface Palette {
+  body: string;
+  light: string;
+  dark: string;
+}
+
+const PALETTES: Record<Team, Palette> = {
+  player: { body: "#ff9d3d", light: "#ffd09a", dark: "#8a4a12" },
+  enemy: { body: "#4fa8ff", light: "#b7dcff", dark: "#24568f" },
+};
+
 type CanvasFactory = (width: number, height: number) => unknown;
 
 /** 预渲染一只蚂蚁：三节身体 + 六条腿 + 两根触角 */
-export function createAntSprite(createCanvas: CanvasFactory): AntSprite {
-  const canvas = createCanvas(96, 56) as HTMLCanvasElement;
+export function createAntSprite(
+  createCanvas: CanvasFactory,
+  team: Team,
+  kind: UnitKind,
+): AntSprite {
+  const canvas = createCanvas(104, 60) as HTMLCanvasElement;
   const g = canvas.getContext("2d");
-  const width = 22;
-  const height = 13;
+  const width = kind === "soldier" ? 26 : 22;
+  const height = kind === "soldier" ? 15 : 13;
   if (!g) {
     return { image: canvas, width, height };
   }
 
-  g.translate(48, 28);
+  g.translate(52, 30);
   g.scale(4, 4);
 
-  const body = "#ff9d3d";
-  const light = "#ffd09a";
-  const dark = "#8a4a12";
+  const palette = PALETTES[team];
+  const body = palette.body;
+  const light = palette.light;
+  const dark = palette.dark;
 
   // 腿
   g.strokeStyle = dark;
@@ -84,6 +102,22 @@ export function createAntSprite(createCanvas: CanvasFactory): AntSprite {
   g.fillStyle = body;
   g.fill();
   g.stroke();
+
+  // 兵蚁的大颚
+  if (kind === "soldier") {
+    g.fillStyle = light;
+    g.strokeStyle = dark;
+    g.lineWidth = 0.5;
+    for (const side of [1, -1]) {
+      g.beginPath();
+      g.moveTo(9.6, 0.7 * side);
+      g.quadraticCurveTo(11.6, 0.2 * side, 11.4, 2.0 * side);
+      g.quadraticCurveTo(10.2, 1.2 * side, 9.6, 0.7 * side);
+      g.closePath();
+      g.fill();
+      g.stroke();
+    }
+  }
 
   // 复眼
   g.fillStyle = "#1b1208";

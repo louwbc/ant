@@ -1,4 +1,4 @@
-import type { Ant } from "../core/world";
+import type { Team, Unit, UnitKind } from "../core/world";
 import { World } from "../core/world";
 import { createAntSprite, type AntSprite } from "./antSprite";
 
@@ -9,7 +9,7 @@ export class Renderer {
   private readonly offsetX: number;
   private readonly offsetY: number;
   private readonly terrain: unknown;
-  private readonly sprite: AntSprite;
+  private readonly sprites: Record<Team, Record<UnitKind, AntSprite>>;
   private readonly dpr: number;
   private readonly viewWidth: number;
   private readonly viewHeight: number;
@@ -29,7 +29,16 @@ export class Renderer {
     this.offsetX = (viewWidth - world.width * this.scale) / 2;
     this.offsetY = (viewHeight - world.height * this.scale) / 2;
     this.terrain = this.buildTerrain(createCanvas);
-    this.sprite = createAntSprite(createCanvas);
+    this.sprites = {
+      player: {
+        worker: createAntSprite(createCanvas, "player", "worker"),
+        soldier: createAntSprite(createCanvas, "player", "soldier"),
+      },
+      enemy: {
+        worker: createAntSprite(createCanvas, "enemy", "worker"),
+        soldier: createAntSprite(createCanvas, "enemy", "soldier"),
+      },
+    };
   }
 
   setWorld(world: World): void {
@@ -56,7 +65,7 @@ export class Renderer {
     ctx.drawImage(this.terrain as HTMLCanvasElement, 0, 0);
     this.drawNodes();
     this.drawStrokes();
-    this.drawNest();
+    this.drawNests();
     this.drawAnts();
 
     ctx.restore();
@@ -145,9 +154,18 @@ export class Renderer {
     }
   }
 
-  private drawNest(): void {
+  private drawNests(): void {
+    this.drawNest(this.world.playerNest, "player");
+    if (this.world.enemyNest) {
+      this.drawNest(this.world.enemyNest, "enemy");
+    }
+  }
+
+  private drawNest(
+    nest: { x: number; y: number },
+    team: Team,
+  ): void {
     const ctx = this.ctx;
-    const nest = this.world.nest;
     ctx.save();
     ctx.translate(nest.x, nest.y);
 
@@ -157,8 +175,13 @@ export class Renderer {
     ctx.fill();
 
     const mound = ctx.createRadialGradient(-20, -30, 8, 0, 0, 96);
-    mound.addColorStop(0, "#b78252");
-    mound.addColorStop(1, "#4a3120");
+    if (team === "player") {
+      mound.addColorStop(0, "#b78252");
+      mound.addColorStop(1, "#4a3120");
+    } else {
+      mound.addColorStop(0, "#7f93ab");
+      mound.addColorStop(1, "#2c3744");
+    }
     ctx.fillStyle = mound;
     ctx.beginPath();
     ctx.moveTo(-84, 6);
@@ -178,14 +201,12 @@ export class Renderer {
   }
 
   private drawAnts(): void {
-    const ctx = this.ctx;
-    const sprite = this.sprite;
     for (const ant of this.world.ants) {
-      this.drawAnt(ant, sprite);
+      this.drawAnt(ant, this.sprites[ant.team][ant.kind]);
     }
   }
 
-  private drawAnt(ant: Ant, sprite: AntSprite): void {
+  private drawAnt(ant: Unit, sprite: AntSprite): void {
     const ctx = this.ctx;
     ctx.save();
     ctx.translate(ant.x, ant.y);

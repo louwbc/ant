@@ -15,6 +15,7 @@ export class TrailField {
   private readonly dirX: Float32Array;
   private readonly dirY: Float32Array;
   private readonly power: Float32Array;
+  private readonly combat: Float32Array;
 
   constructor(width: number, height: number, cellSize = 24) {
     if (cellSize <= 0) {
@@ -27,6 +28,7 @@ export class TrailField {
     this.dirX = new Float32Array(n);
     this.dirY = new Float32Array(n);
     this.power = new Float32Array(n);
+    this.combat = new Float32Array(n);
   }
 
   /** 沿线段写入方向，radius 为向两侧扩散的刷子半径 */
@@ -37,6 +39,7 @@ export class TrailField {
     y2: number,
     radius = 0,
     avoid?: (x: number, y: number) => boolean,
+    combat = false,
   ): void {
     const dx = x2 - x1;
     const dy = y2 - y1;
@@ -80,6 +83,9 @@ export class TrailField {
             this.dirX[idx] = ux;
             this.dirY[idx] = uy;
             this.power[idx] = strength;
+            if (combat) {
+              this.combat[idx] = strength;
+            }
           }
         }
       }
@@ -98,6 +104,16 @@ export class TrailField {
       y: this.dirY[idx]!,
       strength: this.power[idx]!,
     };
+  }
+
+  /** 只采样"进攻线"的强度 */
+  sampleCombat(x: number, y: number): number {
+    const cx = Math.floor(x / this.cellSize);
+    const cy = Math.floor(y / this.cellSize);
+    if (cx < 0 || cy < 0 || cx >= this.cols || cy >= this.rows) {
+      return 0;
+    }
+    return this.combat[cy * this.cols + cx]!;
   }
 
   step(
@@ -122,11 +138,17 @@ export class TrailField {
       }
       const next = p - base * mul;
       this.power[i] = next > 0 ? next : 0;
+      const c = this.combat[i]!;
+      if (c > 0) {
+        const nc = c - base * mul;
+        this.combat[i] = nc > 0 ? nc : 0;
+      }
     }
   }
 
   clear(): void {
     this.power.fill(0);
+    this.combat.fill(0);
   }
 
   total(): number {

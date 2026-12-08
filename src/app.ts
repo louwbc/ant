@@ -1,5 +1,5 @@
-import { createWorldFromLevel, LEVEL_1 } from "./core/levels";
-import { World } from "./core/world";
+import { createWorldFromLevel, LEVELS } from "./core/levels";
+import type { World } from "./core/world";
 import type { Platform } from "./platform/types";
 import { Hud } from "./render/hud";
 import { Renderer } from "./render/renderer";
@@ -10,12 +10,17 @@ export class App {
   private world: World;
   private readonly renderer: Renderer;
   private readonly hud: Hud;
+  private levelIndex: number;
   private last = 0;
   private acc = 0;
   private dragging = false;
 
-  constructor(private readonly platform: Platform) {
-    this.world = createWorldFromLevel(LEVEL_1, 7);
+  constructor(
+    private readonly platform: Platform,
+    startLevel = 0,
+  ) {
+    this.levelIndex = Math.min(Math.max(0, startLevel), LEVELS.length - 1);
+    this.world = createWorldFromLevel(LEVELS[this.levelIndex]!, 7);
     this.hud = new Hud(platform.width, platform.height);
 
     this.renderer = new Renderer(
@@ -28,13 +33,22 @@ export class App {
     );
 
     platform.onDown((p) => {
-      const hit = this.hud.hitTest(p.x, p.y, this.world);
-      if (hit === "restart") {
-        this.reset();
+      const hasNext = this.levelIndex < LEVELS.length - 1;
+      const hit = this.hud.hitTest(p.x, p.y, this.world, hasNext);
+      if (hit === "next") {
+        this.loadLevel(this.levelIndex + 1);
         return;
       }
-      if (hit === "spawn") {
+      if (hit === "restart") {
+        this.loadLevel(this.levelIndex);
+        return;
+      }
+      if (hit === "worker") {
         this.world.spawnWorker();
+        return;
+      }
+      if (hit === "soldier") {
+        this.world.spawnSoldier();
         return;
       }
       if (this.world.over) {
@@ -62,24 +76,36 @@ export class App {
     });
   }
 
-  /** 仅用于演示/截图：从巢口画一条线到第一个食物堆 */
+  /** 仅用于演示/截图 */
   drawDemoStroke(): void {
-    const node = this.world.nodes[this.world.nodes.length - 1];
+    const nest = this.world.nest;
+    if (this.world.enemyNest) {
+      for (let i = 0; i < 8; i++) {
+        this.world.spawnUnitAt("player", "soldier", 300 + i * 12, 450);
+      }
+      for (let i = 0; i < 5; i++) {
+        this.world.spawnUnitAt("enemy", "soldier", 1000 - i * 12, 450);
+      }
+      const enemy = this.world.enemyNest;
+      this.world.beginStroke(nest.x + 40, nest.y);
+      this.world.extendStroke(500, 470);
+      this.world.extendStroke(760, 450);
+      this.world.extendStroke(900, 450);
+      this.world.extendStroke(enemy.x - 80, enemy.y);
+      this.world.endStroke();
+      return;
+    }
+
+    const node = this.world.nodes[0];
     if (!node) {
       return;
     }
-    const nest = this.world.nest;
-    // 穿过岩墙缺口，展示地形对路线的影响
     this.world.beginStroke(nest.x + 50, nest.y);
     this.world.extendStroke(400, 500);
-    this.world.extendStroke(700, 470);
-    this.world.extendStroke(860, 430);
-    this.world.extendStroke(980, 420);
     this.world.extendStroke(node.x, node.y);
     this.world.endStroke();
   }
 
-  /** 仅用于演示/验收：同步推进若干秒 */
   fastForward(seconds: number): void {
     const steps = Math.round(seconds / STEP);
     for (let i = 0; i < steps; i++) {
@@ -87,9 +113,10 @@ export class App {
     }
   }
 
-  private reset(): void {
+  private loadLevel(index: number): void {
+    this.levelIndex = Math.min(Math.max(0, index), LEVELS.length - 1);
     this.world = createWorldFromLevel(
-      LEVEL_1,
+      LEVELS[this.levelIndex]!,
       Math.floor(Math.random() * 1_000_000),
     );
     this.renderer.setWorld(this.world);
@@ -120,6 +147,10 @@ export class App {
     }
 
     this.renderer.render();
-    this.hud.draw(this.platform.ctx, this.world);
+    this.hud.draw(
+      this.platform.ctx,
+      this.world,
+      this.levelIndex < LEVELS.length - 1,
+    );
   }
 }

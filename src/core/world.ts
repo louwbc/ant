@@ -1,3 +1,10 @@
+import {
+  AGGRO_RANGE,
+  ATTACK_RANGE,
+  NEST_RANGE,
+  UNIT_STATS,
+  flankMultiplier,
+} from "./combat";
 import { createRng, type Rng } from "./rng";
 import { TerrainGrid } from "./terrain";
 import { TrailField } from "./trail";
@@ -7,19 +14,29 @@ export const STROKE_LIFE = 20;
 export const BRUSH_RADIUS = 60;
 export const CARRY = 3;
 export const WORKER_COST = 15;
+export const SOLDIER_COST = 30;
 export const NODE_RADIUS = 34;
 
-export type WorkerState = "seek" | "toNode" | "toNest";
+export type Team = "player" | "enemy";
+export type UnitKind = "worker" | "soldier";
+export type UnitState = "seek" | "toNode" | "toNest";
+export type Objective = "collect" | "destroy";
 
-export interface Ant {
+export interface Unit {
   id: number;
+  team: Team;
+  kind: UnitKind;
   x: number;
   y: number;
   angle: number;
   speed: number;
-  state: WorkerState;
+  hp: number;
+  maxHp: number;
+  state: UnitState;
   nodeId: number | null;
   carrying: number;
+  /** 是否已经被路线派出（派出后会持续推进，直到战斗结束） */
+  committed: boolean;
 }
 
 export interface FoodNode {
@@ -29,6 +46,19 @@ export interface FoodNode {
   food: number;
   capacity: number;
   radius: number;
+}
+
+export interface Nest {
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+}
+
+export interface EnemySpawn {
+  interval: number;
+  maxAlive: number;
+  startAt: number;
 }
 
 export interface Stroke {
@@ -48,11 +78,15 @@ export interface WorldOptions {
   nodes?: Array<{ x: number; y: number; food: number }>;
   terrain?: TerrainGrid;
   nest?: Vec2;
+  objective?: Objective;
+  playerNestHp?: number;
+  enemyNest?: { x: number; y: number; hp?: number };
+  enemySpawn?: EnemySpawn;
 }
 
 export interface WorldResult {
   win: boolean;
-  reason: "target" | "time";
+  reason: "target" | "time" | "nest";
 }
 
 export class World {
@@ -60,11 +94,13 @@ export class World {
   readonly height: number;
   readonly field: TrailField;
   readonly terrain: TerrainGrid;
-  readonly nest: Vec2;
+  readonly playerNest: Nest;
+  readonly enemyNest: Nest | null;
+  readonly objective: Objective;
   readonly target: number;
   readonly timeLimit: number;
 
-  readonly ants: Ant[] = [];
+  readonly ants: Unit[] = [];
   readonly nodes: FoodNode[] = [];
   strokes: Stroke[] = [];
 
@@ -74,8 +110,10 @@ export class World {
   over: WorldResult | null = null;
 
   private readonly rng: Rng;
+  private readonly enemySpawn: EnemySpawn | null;
   private current: Stroke | null = null;
   private nextId = 1;
+  private enemyTimer = 0;
 
   constructor(options: WorldOptions) {
     this.width = options.width;
@@ -83,10 +121,24 @@ export class World {
     this.field = new TrailField(this.width, this.height, 24);
     this.terrain = options.terrain ?? new TerrainGrid(this.width, this.height, 32);
     this.rng = createRng(options.seed ?? 1);
-    this.nest = options.nest ?? { x: 180, y: this.height / 2 };
+    this.objective = options.objective ?? "collect";
     this.food = options.startFood ?? 0;
     this.target = options.target ?? 100;
     this.timeLimit = options.timeLimit ?? 90;
+    this.enemySpawn = options.enemySpawn ?? null;
+
+    const nest = options.nest ?? { x: 180, y: this.height / 2 };
+    const playerHp = options.playerNestHp ?? 1200;
+    this.playerNest = { x: nest.x, y: nest.y, hp: playerHp, maxHp: playerHp };
+
+    this.enemyNest = options.enemyNest
+      ? {
+          x: options.enemyNest.x,
+          y: options.enemyNest.y,
+          hp: options.enemyNest.hp ?? 1200,
+          maxHp: options.enemyNest.hp ?? 1200,
+        }
+      : null;
 
     this.nodes = (options.nodes ?? []).map((node, index) => ({
       id: index + 1,
@@ -99,12 +151,27 @@ export class World {
 
     const workers = options.startWorkers ?? 0;
     for (let i = 0; i < workers; i++) {
-      this.spawnAntAtNest();
+      this.spawnUnitAt("player", "worker", this.playerNest.x, this.playerNest.y);
     }
   }
 
+  /** 兼容旧代码：nest 指向玩家蚁巢 */
+  get nest(): Vec2 {
+    return this.playerNest;
+  }
+
   get workerCount(): number {
-    return this.ants.length;
+    return this.countKind("player", "worker");
+  }
+
+  countKind(team: Team, kind: UnitKind): number {
+    let n = 0;
+    for (const unit of this.ants) {
+      if (unit.team === team && unit.kind === kind && unit.hp > 0) {
+        n++;
+      }
+    }
+    return n;
   }
 
   spawnWorker(): boolean {
@@ -112,8 +179,40 @@ export class World {
       return false;
     }
     this.food -= WORKER_COST;
-    this.spawnAntAtNest();
+    this.spawnUnitAt("player", "worker", this.playerNest.x, this.playerNest.y);
     return true;
+  }
+
+  spawnSoldier(): boolean {
+    if (this.over || this.food < SOLDIER_COST) {
+      return false;
+    }
+    this.food -= SOLDIER_COST;
+    this.spawnUnitAt("player", "soldier", this.playerNest.x, this.playerNest.y);
+    return true;
+  }
+
+  /** 直接落一个单位（测试 / 刷兵用） */
+  spawnUnitAt(team: Team, kind: UnitKind, x: number, y: number): Unit {
+    const stats = UNIT_STATS[kind];
+    const jitter = () => (this.rng.next() - 0.5) * 80;
+    const unit: Unit = {
+      id: this.nextId++,
+      team,
+      kind,
+      x: x + jitter(),
+      y: y + jitter(),
+      angle: team === "player" ? 0 : Math.PI,
+      speed: stats.speed + this.rng.next() * 10,
+      hp: stats.hp,
+      maxHp: stats.hp,
+      state: "seek",
+      nodeId: null,
+      carrying: 0,
+      committed: false,
+    };
+    this.ants.push(unit);
+    return unit;
   }
 
   beginStroke(x: number, y: number): void {
@@ -148,8 +247,33 @@ export class World {
   endStroke(): void {
     const stroke = this.current;
     this.current = null;
-    if (stroke && stroke.points.length < 2) {
+    if (!stroke) {
+      return;
+    }
+    if (stroke.points.length < 2) {
       this.strokes = this.strokes.filter((s) => s !== stroke);
+      return;
+    }
+    // 终点靠近敌方巢穴的路线 = 进攻线，士兵才会跟随
+    const end = stroke.points[stroke.points.length - 1]!;
+    const isAttack =
+      this.enemyNest !== null &&
+      Math.hypot(end.x - this.enemyNest.x, end.y - this.enemyNest.y) < 350;
+    if (!isAttack) {
+      return;
+    }
+    for (let i = 1; i < stroke.points.length; i++) {
+      const a = stroke.points[i - 1]!;
+      const b = stroke.points[i]!;
+      this.field.paintSegment(
+        a.x,
+        a.y,
+        b.x,
+        b.y,
+        BRUSH_RADIUS,
+        (px, py) => this.terrain.isBlocked(px, py),
+        true,
+      );
     }
   }
 
@@ -167,85 +291,217 @@ export class World {
       this.terrain.trailDecayMulAt(x, y),
     );
 
-    for (const ant of this.ants) {
-      this.updateWorker(ant, dt);
+    this.spawnEnemy(dt);
+
+    for (const unit of this.ants) {
+      if (unit.hp > 0) {
+        this.updateUnit(unit, dt);
+      }
     }
 
-    if (this.collected >= this.target) {
-      this.over = { win: true, reason: "target" };
-    } else if (this.time >= this.timeLimit) {
-      this.over = { win: false, reason: "time" };
+    this.removeDead();
+    this.checkEnd();
+  }
+
+  private spawnEnemy(dt: number): void {
+    const config = this.enemySpawn;
+    const nest = this.enemyNest;
+    if (!config || !nest || this.time < config.startAt) {
+      return;
+    }
+    this.enemyTimer -= dt;
+    if (this.enemyTimer > 0) {
+      return;
+    }
+    if (this.countKind("enemy", "soldier") >= config.maxAlive) {
+      this.enemyTimer = 0.5;
+      return;
+    }
+    this.spawnUnitAt("enemy", "soldier", nest.x, nest.y);
+    this.enemyTimer = config.interval;
+  }
+
+  private updateUnit(unit: Unit, dt: number): void {
+    if (unit.kind === "worker") {
+      this.updateWorker(unit, dt);
+    } else {
+      this.updateSoldier(unit, dt);
     }
   }
 
-  private spawnAntAtNest(): void {
-    const jitter = () => (this.rng.next() - 0.5) * 90;
-    // 新工蚁会跟随已有工蚁的采集目标（真实蚁群的信息素记忆）
-    const teacher = this.ants.find(
-      (ant) => ant.nodeId !== null && (this.findNode(ant.nodeId)?.food ?? 0) > 0,
-    );
-    this.ants.push({
-      id: this.nextId++,
-      x: this.nest.x + jitter(),
-      y: this.nest.y + jitter(),
-      angle: 0,
-      speed: 95 + this.rng.next() * 20,
-      state: teacher ? "toNode" : "seek",
-      nodeId: teacher ? teacher.nodeId : null,
-      carrying: 0,
-    });
-  }
+  private updateWorker(unit: Unit, dt: number): void {
+    const threat = this.nearestEnemy(unit, 90);
+    if (threat) {
+      this.moveToward(unit, this.playerNest, dt);
+      return;
+    }
 
-  private updateWorker(ant: Ant, dt: number): void {
-    if (ant.state === "toNest") {
-      if (Math.hypot(ant.x - this.nest.x, ant.y - this.nest.y) <= 26) {
-        this.food += ant.carrying;
-        this.collected += ant.carrying;
-        ant.carrying = 0;
-        const node = this.findNode(ant.nodeId);
+    if (unit.carrying > 0) {
+      if (Math.hypot(unit.x - this.playerNest.x, unit.y - this.playerNest.y) <= 26) {
+        this.food += unit.carrying;
+        this.collected += unit.carrying;
+        unit.carrying = 0;
+        const node = this.findNode(unit.nodeId);
         if (node && node.food > 0) {
-          ant.state = "toNode";
+          unit.state = "toNode";
         } else {
-          ant.state = "seek";
-          ant.nodeId = null;
+          unit.state = "seek";
+          unit.nodeId = null;
         }
       } else {
-        this.moveToward(ant, this.nest, dt);
+        this.moveToward(unit, this.playerNest, dt);
       }
       return;
     }
 
-    if (ant.state === "toNode") {
-      const node = this.findNode(ant.nodeId);
+    if (unit.state === "toNode") {
+      const node = this.findNode(unit.nodeId);
       if (!node || node.food <= 0) {
-        ant.state = "seek";
-        ant.nodeId = null;
+        unit.state = "seek";
+        unit.nodeId = null;
         return;
       }
-      if (Math.hypot(ant.x - node.x, ant.y - node.y) <= node.radius + 8) {
+      if (Math.hypot(unit.x - node.x, unit.y - node.y) <= node.radius + 8) {
         const take = Math.min(CARRY, node.food);
         node.food -= take;
-        ant.carrying = take;
-        ant.state = "toNest";
+        unit.carrying = take;
+        unit.state = "toNest";
       } else {
-        this.moveToward(ant, node, dt);
+        this.moveToward(unit, node, dt);
       }
       return;
     }
 
-    // seek：碰巧走到食物点就开工，否则沿信息素走
-    const near = this.nodeAt(ant.x, ant.y);
+    const near = this.nodeAt(unit.x, unit.y);
     if (near) {
-      ant.nodeId = near.id;
-      ant.state = "toNode";
+      unit.nodeId = near.id;
+      unit.state = "toNode";
       return;
     }
-    if (this.followTrail(ant, dt)) {
+    if (this.followTrail(unit, dt)) {
       return;
     }
-    // 无事可做的工蚁回巢待命，方便玩家画新线重新调度
-    if (Math.hypot(ant.x - this.nest.x, ant.y - this.nest.y) > 70) {
-      this.moveToward(ant, this.nest, dt);
+    if (Math.hypot(unit.x - this.playerNest.x, unit.y - this.playerNest.y) > 70) {
+      this.moveToward(unit, this.playerNest, dt);
+    }
+  }
+
+  private updateSoldier(unit: Unit, dt: number): void {
+    const defendRange = unit.team === "player" && !unit.committed ? 340 : AGGRO_RANGE;
+    const target = this.nearestEnemy(unit, defendRange);
+    if (target) {
+      // 未出击的士兵不追出家门太远，避免被敌人一路钓到对方巢穴
+      if (
+        unit.team === "player" &&
+        !unit.committed &&
+        Math.hypot(unit.x - this.playerNest.x, unit.y - this.playerNest.y) > 340
+      ) {
+        this.garrison(unit, dt);
+        return;
+      }
+      if (Math.hypot(unit.x - target.x, unit.y - target.y) <= ATTACK_RANGE + 12) {
+        this.attackUnit(unit, target, dt);
+      } else {
+        this.moveToward(unit, target, dt);
+      }
+      return;
+    }
+
+    const enemyNest = unit.team === "player" ? this.enemyNest : this.playerNest;
+    if (!enemyNest) {
+      if (!this.followTrail(unit, dt)) {
+        this.moveToward(unit, this.playerNest, dt);
+      }
+      return;
+    }
+
+    if (Math.hypot(unit.x - enemyNest.x, unit.y - enemyNest.y) <= NEST_RANGE) {
+      this.attackNest(unit, enemyNest, dt);
+      return;
+    }
+
+    // 玩家士兵：只跟随"进攻线"；没画线就守在巢边
+    if (unit.team === "player") {
+      if (unit.committed) {
+        this.moveToward(unit, enemyNest, dt);
+        return;
+      }
+      if (this.field.sampleCombat(unit.x, unit.y) > 0.05) {
+        if (this.followTrail(unit, dt)) {
+          unit.committed = true;
+          return;
+        }
+      }
+      this.garrison(unit, dt);
+      return;
+    }
+
+    this.moveToward(unit, enemyNest, dt);
+  }
+
+  private garrison(unit: Unit, dt: number): void {
+    const angle = (unit.id * 2.399963) % (Math.PI * 2);
+    const radius = 80 + (unit.id % 5) * 18;
+    const x = this.playerNest.x + Math.cos(angle) * radius;
+    const y = this.playerNest.y + Math.sin(angle) * radius;
+    if (Math.hypot(unit.x - x, unit.y - y) > 8) {
+      this.moveToward(unit, { x, y }, dt);
+    }
+  }
+
+  private attackUnit(attacker: Unit, target: Unit, dt: number): void {
+    const flank = flankMultiplier(attacker, target);
+    const damage = UNIT_STATS[attacker.kind].dps * flank * dt;
+    target.hp = Math.max(0, target.hp - damage);
+    attacker.angle = Math.atan2(target.y - attacker.y, target.x - attacker.x);
+  }
+
+  private attackNest(attacker: Unit, nest: Nest, dt: number): void {
+    nest.hp = Math.max(0, nest.hp - UNIT_STATS[attacker.kind].dps * dt);
+    attacker.angle = Math.atan2(nest.y - attacker.y, nest.x - attacker.x);
+  }
+
+  private nearestEnemy(unit: Unit, range: number): Unit | null {
+    let best: Unit | null = null;
+    let bestDist = Infinity;
+    for (const other of this.ants) {
+      if (other.team === unit.team || other.hp <= 0) {
+        continue;
+      }
+      const d = Math.hypot(unit.x - other.x, unit.y - other.y);
+      // 草丛里的单位更难被发现
+      const effective = range * this.terrain.concealAt(other.x, other.y);
+      if (d <= effective && d < bestDist) {
+        bestDist = d;
+        best = other;
+      }
+    }
+    return best;
+  }
+
+  private removeDead(): void {
+    for (let i = this.ants.length - 1; i >= 0; i--) {
+      if (this.ants[i]!.hp <= 0) {
+        this.ants.splice(i, 1);
+      }
+    }
+  }
+
+  private checkEnd(): void {
+    if (this.enemyNest && this.enemyNest.hp <= 0) {
+      this.over = { win: true, reason: "target" };
+      return;
+    }
+    if (this.playerNest.hp <= 0) {
+      this.over = { win: false, reason: "nest" };
+      return;
+    }
+    if (this.objective === "collect" && this.collected >= this.target) {
+      this.over = { win: true, reason: "target" };
+      return;
+    }
+    if (this.time >= this.timeLimit) {
+      this.over = { win: false, reason: "time" };
     }
   }
 
@@ -268,54 +524,54 @@ export class World {
     return null;
   }
 
-  private moveToward(ant: Ant, target: Vec2, dt: number): void {
-    const dx = target.x - ant.x;
-    const dy = target.y - ant.y;
+  private moveToward(unit: Unit, target: Vec2, dt: number): void {
+    const dx = target.x - unit.x;
+    const dy = target.y - unit.y;
     const len = Math.hypot(dx, dy);
     if (len < 1e-6) {
       return;
     }
-    ant.angle = Math.atan2(dy, dx);
-    const speed = ant.speed * this.terrain.speedMulAt(ant.x, ant.y);
+    unit.angle = Math.atan2(dy, dx);
+    const speed = unit.speed * this.terrain.speedMulAt(unit.x, unit.y);
     const step = Math.min(speed * dt, len);
-    this.tryMove(ant, (dx / len) * step, (dy / len) * step);
+    this.tryMove(unit, (dx / len) * step, (dy / len) * step);
   }
 
-  private followTrail(ant: Ant, dt: number): boolean {
-    const sample = this.field.sample(ant.x, ant.y);
+  private followTrail(unit: Unit, dt: number): boolean {
+    const sample = this.field.sample(unit.x, unit.y);
     if (sample.strength < 0.05) {
       return false;
     }
-    const wobble = Math.sin(this.time * 5 + ant.id * 1.7) * 0.22;
+    const wobble = Math.sin(this.time * 5 + unit.id * 1.7) * 0.22;
     const dx = sample.x - sample.y * wobble;
     const dy = sample.y + sample.x * wobble;
     const len = Math.hypot(dx, dy) || 1;
 
-    ant.angle = Math.atan2(dy, dx);
-    const speed = ant.speed * this.terrain.speedMulAt(ant.x, ant.y);
-    this.tryMove(ant, (dx / len) * speed * dt, (dy / len) * speed * dt);
+    unit.angle = Math.atan2(dy, dx);
+    const speed = unit.speed * this.terrain.speedMulAt(unit.x, unit.y);
+    this.tryMove(unit, (dx / len) * speed * dt, (dy / len) * speed * dt);
     return true;
   }
 
   /** 先尝试整体移动，再尝试沿单轴滑行；都失败就停下 */
-  private tryMove(ant: Ant, vx: number, vy: number): void {
-    if (!this.terrain.isBlocked(ant.x + vx, ant.y + vy)) {
-      ant.x += vx;
-      ant.y += vy;
+  private tryMove(unit: Unit, vx: number, vy: number): void {
+    if (!this.terrain.isBlocked(unit.x + vx, unit.y + vy)) {
+      unit.x += vx;
+      unit.y += vy;
     } else {
-      if (!this.terrain.isBlocked(ant.x + vx, ant.y)) {
-        ant.x += vx;
+      if (!this.terrain.isBlocked(unit.x + vx, unit.y)) {
+        unit.x += vx;
       }
-      if (!this.terrain.isBlocked(ant.x, ant.y + vy)) {
-        ant.y += vy;
+      if (!this.terrain.isBlocked(unit.x, unit.y + vy)) {
+        unit.y += vy;
       }
     }
-    this.clampAnt(ant);
+    this.clampAnt(unit);
   }
 
-  private clampAnt(ant: Ant): void {
+  private clampAnt(unit: Unit): void {
     const pad = 10;
-    ant.x = Math.min(this.width - pad, Math.max(pad, ant.x));
-    ant.y = Math.min(this.height - pad, Math.max(pad, ant.y));
+    unit.x = Math.min(this.width - pad, Math.max(pad, unit.x));
+    unit.y = Math.min(this.height - pad, Math.max(pad, unit.y));
   }
 }
