@@ -17,7 +17,7 @@ export class Renderer {
   constructor(
     private readonly ctx: CanvasRenderingContext2D,
     createCanvas: CanvasFactory,
-    private readonly world: World,
+    private world: World,
     viewWidth: number,
     viewHeight: number,
     dpr: number,
@@ -30,6 +30,10 @@ export class Renderer {
     this.offsetY = (viewHeight - world.height * this.scale) / 2;
     this.terrain = this.buildTerrain(createCanvas);
     this.sprite = createAntSprite(createCanvas);
+  }
+
+  setWorld(world: World): void {
+    this.world = world;
   }
 
   screenToWorld(x: number, y: number): { x: number; y: number } {
@@ -50,6 +54,7 @@ export class Renderer {
     ctx.scale(this.scale, this.scale);
 
     ctx.drawImage(this.terrain as HTMLCanvasElement, 0, 0);
+    this.drawNodes();
     this.drawStrokes();
     this.drawNest();
     this.drawAnts();
@@ -57,7 +62,6 @@ export class Renderer {
     ctx.restore();
 
     this.drawVignette();
-    this.drawHint();
   }
 
   private drawStrokes(): void {
@@ -94,6 +98,50 @@ export class Renderer {
     ctx.moveTo(points[0]!.x, points[0]!.y);
     for (let i = 1; i < points.length; i++) {
       ctx.lineTo(points[i]!.x, points[i]!.y);
+    }
+  }
+
+  private drawNodes(): void {
+    const ctx = this.ctx;
+    for (const node of this.world.nodes) {
+      if (node.food <= 0) {
+        continue;
+      }
+      const ratio = node.food / node.capacity;
+      const size = 14 + 24 * Math.sqrt(ratio);
+      ctx.save();
+      ctx.translate(node.x, node.y);
+      ctx.fillStyle = "rgba(0,0,0,.3)";
+      ctx.beginPath();
+      ctx.ellipse(0, size * 0.5, size * 1.1, size * 0.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const blobs: Array<[number, number, number]> = [
+        [-0.55, 0.1, 0.42],
+        [0, -0.35, 0.5],
+        [0.5, 0.05, 0.38],
+        [-0.1, 0.35, 0.36],
+        [0.35, -0.3, 0.28],
+      ];
+      for (const [bx, by, br] of blobs) {
+        const r = size * br;
+        const grad = ctx.createRadialGradient(
+          bx * size - r * 0.3,
+          by * size - r * 0.35,
+          r * 0.1,
+          bx * size,
+          by * size,
+          r,
+        );
+        grad.addColorStop(0, "#f6e39a");
+        grad.addColorStop(0.65, "#e0a93c");
+        grad.addColorStop(1, "#a8701f");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(bx * size, by * size, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
     }
   }
 
@@ -166,22 +214,6 @@ export class Renderer {
     gradient.addColorStop(1, "rgba(0,0,0,.55)");
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, this.viewWidth, this.viewHeight);
-  }
-
-  private drawHint(): void {
-    if (this.world.strokes.length > 0) {
-      return;
-    }
-    const ctx = this.ctx;
-    ctx.save();
-    ctx.textAlign = "center";
-    ctx.fillStyle = "rgba(239,234,255,.92)";
-    ctx.font = '600 22px "PingFang SC", sans-serif';
-    ctx.fillText("按住拖动，画一条信息素", this.viewWidth / 2, 64);
-    ctx.fillStyle = "rgba(239,234,255,.55)";
-    ctx.font = '13px "PingFang SC", sans-serif';
-    ctx.fillText("蚁群会沿着线走", this.viewWidth / 2, 90);
-    ctx.restore();
   }
 
   private buildTerrain(createCanvas: CanvasFactory): unknown {

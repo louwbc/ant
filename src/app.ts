@@ -1,25 +1,22 @@
+import { createWorldFromLevel, LEVEL_1 } from "./core/levels";
 import { World } from "./core/world";
 import type { Platform } from "./platform/types";
+import { Hud } from "./render/hud";
 import { Renderer } from "./render/renderer";
 
-const WORLD_WIDTH = 1600;
-const WORLD_HEIGHT = 900;
 const STEP = 1 / 60;
 
 export class App {
-  private readonly world: World;
+  private world: World;
   private readonly renderer: Renderer;
+  private readonly hud: Hud;
   private last = 0;
   private acc = 0;
   private dragging = false;
 
   constructor(private readonly platform: Platform) {
-    this.world = new World({
-      width: WORLD_WIDTH,
-      height: WORLD_HEIGHT,
-      antCount: 40,
-      seed: 7,
-    });
+    this.world = createWorldFromLevel(LEVEL_1, 7);
+    this.hud = new Hud(platform.width, platform.height);
 
     this.renderer = new Renderer(
       platform.ctx,
@@ -31,6 +28,18 @@ export class App {
     );
 
     platform.onDown((p) => {
+      const hit = this.hud.hitTest(p.x, p.y, this.world);
+      if (hit === "restart") {
+        this.reset();
+        return;
+      }
+      if (hit === "spawn") {
+        this.world.spawnWorker();
+        return;
+      }
+      if (this.world.over) {
+        return;
+      }
       const w = this.renderer.screenToWorld(p.x, p.y);
       this.dragging = true;
       this.world.beginStroke(w.x, w.y);
@@ -53,21 +62,38 @@ export class App {
     });
   }
 
-  /** 仅用于演示/截图：程序化画一条 S 形路线 */
+  /** 仅用于演示/截图：从巢口画一条线到第一个食物堆 */
   drawDemoStroke(): void {
-    const points = [
-      [220, 450],
-      [420, 430],
-      [620, 470],
-      [820, 440],
-      [1020, 480],
-      [1220, 440],
-    ] as const;
-    this.world.beginStroke(points[0]![0], points[0]![1]);
-    for (let i = 1; i < points.length; i++) {
-      this.world.extendStroke(points[i]![0], points[i]![1]);
+    const node = this.world.nodes[0];
+    if (!node) {
+      return;
     }
+    const nest = this.world.nest;
+    this.world.beginStroke(nest.x + 50, nest.y);
+    this.world.extendStroke(nest.x + 200, nest.y - 60);
+    this.world.extendStroke(420, 370);
+    this.world.extendStroke(560, 320);
+    this.world.extendStroke(node.x, node.y);
     this.world.endStroke();
+  }
+
+  /** 仅用于演示/验收：同步推进若干秒 */
+  fastForward(seconds: number): void {
+    const steps = Math.round(seconds / STEP);
+    for (let i = 0; i < steps; i++) {
+      this.world.step(STEP);
+    }
+  }
+
+  private reset(): void {
+    this.world = createWorldFromLevel(
+      LEVEL_1,
+      Math.floor(Math.random() * 1_000_000),
+    );
+    this.renderer.setWorld(this.world);
+    this.dragging = false;
+    this.acc = 0;
+    this.last = this.platform.now();
   }
 
   start(): void {
@@ -92,5 +118,6 @@ export class App {
     }
 
     this.renderer.render();
+    this.hud.draw(this.platform.ctx, this.world);
   }
 }

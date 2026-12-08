@@ -3,8 +3,15 @@ import { createWebPlatform } from "./platform/web";
 
 const app = new App(createWebPlatform());
 
-if (new URLSearchParams(location.search).has("demo")) {
-  setTimeout(() => app.drawDemoStroke(), 200);
+const params = new URLSearchParams(location.search);
+if (params.has("demo")) {
+  const ff = Number(params.get("ff") ?? "0");
+  setTimeout(() => {
+    app.drawDemoStroke();
+    if (Number.isFinite(ff) && ff > 0) {
+      app.fastForward(ff);
+    }
+  }, 150);
 }
 
 app.start();
