@@ -1,0 +1,12 @@
+{
+  "appid": "touristappid",
+  "projectname": "ant-wars",
+  "compileType": "game",
+  "libVersion": "3.0.0",
+  "setting": {
+    "urlCheck": false,
+    "es6": true,
+    "minified": true,
+    "postcss": false
+  }
+}

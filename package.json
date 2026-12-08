@@ -1,0 +1,22 @@
+{
+  "name": "ant-wars",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "蚂蚁大战 · 微信小游戏",
+  "scripts": {
+    "dev": "vite",
+    "build:web": "vite build",
+    "build:wx": "node scripts/build-wx.mjs",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "esbuild": "^0.27.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}

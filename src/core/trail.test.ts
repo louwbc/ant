@@ -1,0 +1,35 @@
+import { describe, expect, it } from "vitest";
+import { TrailField } from "./trail";
+
+describe("信息素场", () => {
+  it("沿线段涂抹后，路线附近浓度大于 0 且方向正确", () => {
+    const field = new TrailField(1600, 900, 24);
+    field.paintSegment(200, 450, 800, 450, 60);
+    const s = field.sample(500, 450);
+    expect(s.strength).toBeGreaterThan(0.5);
+    expect(s.x).toBeCloseTo(1, 3);
+    expect(Math.abs(s.y)).toBeLessThan(0.01);
+  });
+
+  it("远离路线的地方浓度为 0", () => {
+    const field = new TrailField(1600, 900, 24);
+    field.paintSegment(200, 450, 800, 450, 60);
+    expect(field.sample(200, 800).strength).toBe(0);
+  });
+
+  it("浓度随寿命线性衰减，到期归零", () => {
+    const field = new TrailField(1600, 900, 24);
+    field.paintSegment(200, 450, 800, 450, 60);
+    const before = field.sample(500, 450).strength;
+    field.step(10, 20);
+    expect(field.sample(500, 450).strength).toBeCloseTo(before - 0.5, 3);
+    field.step(10, 20);
+    expect(field.sample(500, 450).strength).toBe(0);
+  });
+
+  it("越界采样返回零", () => {
+    const field = new TrailField(1600, 900, 24);
+    expect(field.sample(-10, 10).strength).toBe(0);
+    expect(field.sample(9999, 10).strength).toBe(0);
+  });
+});

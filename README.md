@@ -1,0 +1,67 @@
+# 蚂蚁大战 · 微信小游戏
+
+用信息素指挥蚁群，在手机上打一场 3 分钟的蚁巢攻防战。
+
+> 当前状态：**M0 骨架完成** —— 手指画线，蚁群沿信息素流动；同一套代码可跑浏览器与微信小游戏。
+
+![M0 画线跟随](docs/mockup/m0.png)
+
+---
+
+## 快速开始
+
+需要 Node **24**。
+
+```bash
+npm install
+npm run dev        # 浏览器预览：http://localhost:5173
+npm test           # 单元测试（TDD）
+npm run build:wx   # 构建微信小游戏到 dist-wx/
+```
+
+**浏览器演示画线**：打开 `http://localhost:5173/?demo=1`，会自动画一条 S 形路线。
+
+**微信开发者工具**：构建后，用「小游戏」项目打开 `dist-wx/` 目录。`appid` 默认是 `touristappid`（游客模式），发布前替换成自己的 AppID。
+
+---
+
+## 目录结构
+
+```
+src/
+├── core/               # 纯逻辑，无 DOM / wx，全部可单测
+│   ├── rng.ts          # 确定性随机
+│   ├── trail.ts        # 信息素方向场
+│   └── world.ts        # 蚂蚁 + 路线 + 主循环
+├── render/             # Canvas2D 渲染（浏览器 / 微信通用）
+├── platform/           # 平台适配：web.ts / wx.ts
+├── app.ts              # 固定步长游戏循环 + 输入
+├── entry-web.ts
+└── entry-wx.ts
+wechat/                 # game.json / project.config.json
+scripts/build-wx.mjs    # esbuild 打包成 game.js
+docs/                   # 技术选型与路线图
+```
+
+---
+
+## 技术选型
+
+**原生 Canvas2D + TypeScript**，不引入游戏引擎：
+
+- 玩法是自研蚁群模拟，不需要编辑器或场景系统
+- 主包限制 4MB（[微信官方文档](https://developers.weixin.qq.com/minigame/dev/guide/base-ability/subPackage/useSubPackage.html)），零引擎依赖体积最小
+- 核心逻辑与渲染/平台解耦，TDD 和浏览器预览都简单
+
+详细对比见 [技术选型](docs/00-技术选型.md)，后续步骤见 [路线图](docs/01-路线图.md)。
+
+---
+
+## 测试
+
+```bash
+npm test
+npm run typecheck
+```
+
+规则：**先写失败测试，再写实现**；`src/core` 禁止依赖 `document` / `wx` / `Math.random`。
