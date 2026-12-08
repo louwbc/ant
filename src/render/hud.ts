@@ -42,6 +42,10 @@ export class Hud {
     private readonly height: number,
   ) {}
 
+  private get compact(): boolean {
+    return this.width < 1000;
+  }
+
   private unitDefs(world: World): Array<{
     kind: UnitKind;
     label: string;
@@ -55,8 +59,33 @@ export class Hud {
       { kind: "tank", label: "孵甲壳蚁", cost: TANK_COST },
     ];
     const defs = world.enemyNest ? all : all.slice(0, 1);
+
+    if (this.compact) {
+      const gap = 8;
+      const w = defs.length === 1 ? 150 : 118;
+      const h = 54;
+      const rows = Math.ceil(defs.length / 2);
+      const totalW = defs.length === 1 ? w : 2 * w + gap;
+      const totalH = rows * h + (rows - 1) * gap;
+      const startX = this.width - totalW - 16;
+      const startY = this.height - totalH - 16;
+      return defs.map((d, i) => {
+        const col = i % 2;
+        const row = Math.floor(i / 2);
+        return {
+          ...d,
+          rect: {
+            x: startX + col * (w + gap),
+            y: startY + row * (h + gap),
+            w,
+            h,
+          },
+        };
+      });
+    }
+
     const gap = 8;
-    const w = defs.length === 1 ? 190 : 132;
+    const w = 132;
     const total = defs.length * w + (defs.length - 1) * gap;
     let x = this.width - total - 24;
     const y = this.height - 104;
@@ -129,15 +158,18 @@ export class Hud {
 
     ctx.textAlign = "center";
     ctx.fillStyle = remain < 20 ? "#ff9d7a" : "rgba(239,234,255,.92)";
-    ctx.font = '600 24px "SF Mono", Menlo, monospace';
+    ctx.font = this.compact
+      ? '600 22px "SF Mono", Menlo, monospace'
+      : '600 24px "SF Mono", Menlo, monospace';
     ctx.fillText(`${mm}:${ss}`, this.width / 2, 38);
 
     if (world.enemyNest) {
+      const barW = Math.min(300, (this.width - 140) / 2);
       this.drawHpBar(
         ctx,
         24,
         28,
-        300,
+        barW,
         world.playerNest.hp / world.playerNest.maxHp,
         "#ff9d3d",
         "我方蚁巢",
@@ -145,9 +177,9 @@ export class Hud {
       );
       this.drawHpBar(
         ctx,
-        this.width - 324,
+        this.width - 24 - barW,
         28,
-        300,
+        barW,
         world.enemyNest.hp / world.enemyNest.maxHp,
         "#4fa8ff",
         "敌方蚁巢",
@@ -202,10 +234,11 @@ export class Hud {
   }
 
   private drawResources(ctx: CanvasRenderingContext2D, world: World): void {
-    const x = 20;
-    const y = this.height - 104;
-    const w = 300;
-    const h = 84;
+    const compact = this.compact;
+    const x = compact ? 16 : 20;
+    const w = compact ? 220 : 300;
+    const h = compact ? 72 : 84;
+    const y = this.height - h - 16;
 
     ctx.fillStyle = "rgba(18,13,38,.82)";
     ctx.strokeStyle = "rgba(120,100,210,.35)";
@@ -216,24 +249,29 @@ export class Hud {
 
     ctx.textAlign = "left";
     ctx.fillStyle = "#ffd48a";
-    ctx.font = '700 26px "SF Mono", Menlo, monospace';
-    ctx.fillText(`${Math.floor(world.food)}`, x + 62, y + 38);
+    ctx.font = compact
+      ? '700 22px "SF Mono", Menlo, monospace'
+      : '700 26px "SF Mono", Menlo, monospace';
+    ctx.fillText(`${Math.floor(world.food)}`, x + 56, y + 32);
 
     ctx.fillStyle = "rgba(255,212,138,.85)";
     ctx.beginPath();
-    ctx.arc(x + 34, y + 30, 10, 0, Math.PI * 2);
+    ctx.arc(x + 30, y + 25, compact ? 8 : 10, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = "rgba(200,190,230,.75)";
-    ctx.font = '13px "PingFang SC", sans-serif';
-    ctx.fillText("食物", x + 140, y + 30);
+    ctx.font = compact
+      ? '12px "PingFang SC", sans-serif'
+      : '13px "PingFang SC", sans-serif';
+    ctx.fillText("食物", x + (compact ? 112 : 140), y + 26);
 
-    ctx.fillStyle = "rgba(200,190,230,.75)";
-    ctx.font = '13px "PingFang SC", sans-serif';
+    ctx.font = compact
+      ? '11px "PingFang SC", sans-serif'
+      : '13px "PingFang SC", sans-serif';
     ctx.fillText(
       `工${world.workerCount}  兵${world.countKind("player", "soldier")}  酸${world.countKind("player", "spitter")}  甲${world.countKind("player", "tank")}`,
-      x + 24,
-      y + 66,
+      x + 20,
+      y + (compact ? 56 : 66),
     );
   }
 
@@ -252,10 +290,22 @@ export class Hud {
 
     ctx.textAlign = "center";
     ctx.fillStyle = affordable ? "#2b1602" : "rgba(239,234,255,.45)";
-    ctx.font = '600 17px "PingFang SC", sans-serif';
-    ctx.fillText(label, r.x + r.w / 2, r.y + 28);
-    ctx.font = '600 13px "SF Mono", Menlo, monospace';
-    ctx.fillText(`${cost} 食物`, r.x + r.w / 2, r.y + 50);
+    ctx.font = this.compact
+      ? '600 15px "PingFang SC", sans-serif'
+      : '600 17px "PingFang SC", sans-serif';
+    ctx.fillText(
+      label,
+      r.x + r.w / 2,
+      r.y + (this.compact ? 23 : 28),
+    );
+    ctx.font = this.compact
+      ? '600 11px "SF Mono", Menlo, monospace'
+      : '600 13px "SF Mono", Menlo, monospace';
+    ctx.fillText(
+      `${cost} 食物`,
+      r.x + r.w / 2,
+      r.y + (this.compact ? 41 : 50),
+    );
   }
 
   private drawHint(ctx: CanvasRenderingContext2D, world: World): void {
