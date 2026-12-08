@@ -158,6 +158,7 @@ export class World {
   private readonly enemySpawn: EnemySpawn | null;
   private readonly waves: Wave[] | null;
   private waveIndex = 0;
+  private attacking = false;
   private current: Stroke | null = null;
   private nextId = 1;
   private enemyTimer = 0;
@@ -317,7 +318,7 @@ export class World {
       state: "seek",
       nodeId: null,
       carrying: 0,
-      committed: false,
+      committed: team === "player" && kind === "soldier" && this.attacking,
       attackCooldown: this.rng.next() * 0.3,
       biteTimer: 0,
       hitFlash: 0,
@@ -395,6 +396,7 @@ export class World {
 
   /** 进攻线是全军命令：所有待命兵蚁都进入已出击状态 */
   private commitArmy(): void {
+    this.attacking = true;
     for (const unit of this.ants) {
       if (unit.team === "player" && unit.kind === "soldier") {
         unit.committed = true;
@@ -417,6 +419,7 @@ export class World {
 
   /** 画回自家巢穴：取消所有出击，并清掉旧的进攻线 */
   private recall(): void {
+    this.attacking = false;
     for (const unit of this.ants) {
       if (unit.team === "player") {
         unit.committed = false;

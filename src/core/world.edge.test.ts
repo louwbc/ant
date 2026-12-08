@@ -363,3 +363,22 @@ describe("全军出击命令", () => {
     expect(b.committed).toBe(true);
   });
 });
+
+describe("持续进攻命令", () => {
+  it("画过进攻线后，新孵出的兵蚁会自动出击；召回后恢复待命", () => {
+    const world = makeWorld({ enemyNest: { x: 1400, y: 450 } });
+    world.beginStroke(380, 450);
+    world.extendStroke(1360, 450);
+    world.endStroke();
+
+    const fresh = world.spawnUnitAt("player", "soldier", 300, 450);
+    expect(fresh.committed).toBe(true);
+
+    world.beginStroke(300, 450);
+    world.extendStroke(200, 450);
+    world.endStroke();
+
+    const afterRecall = world.spawnUnitAt("player", "soldier", 300, 450);
+    expect(afterRecall.committed).toBe(false);
+  });
+});
