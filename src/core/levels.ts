@@ -3,6 +3,7 @@ import {
   World,
   type EnemySpawn,
   type Objective,
+  type Wave,
   type WorldOptions,
 } from "./world";
 
@@ -33,6 +34,7 @@ export interface LevelConfig {
   playerNestHp?: number;
   enemyNest?: { x: number; y: number; hp?: number };
   enemySpawn?: EnemySpawn;
+  waves?: Wave[];
 }
 
 /** 第 1 关：第一次采集 */
@@ -71,8 +73,14 @@ export const LEVEL_2: LevelConfig = {
   startWorkers: 12,
   objective: "destroy",
   playerNestHp: 1400,
-  enemyNest: { x: 1420, y: 450, hp: 1500 },
-  enemySpawn: { interval: 10, maxAlive: 3, startAt: 25 },
+  enemyNest: { x: 1420, y: 450, hp: 3500 },
+  waves: [
+    { at: 20, count: 2 },
+    { at: 45, count: 4 },
+    { at: 70, count: 5 },
+    { at: 95, count: 6 },
+    { at: 120, count: 6 },
+  ],
   nodes: [
     { x: 480, y: 260, food: 280 },
     { x: 480, y: 640, food: 280 },
@@ -127,6 +135,7 @@ export function createWorldFromLevel(level: LevelConfig, seed = 1): World {
     playerNestHp: level.playerNestHp,
     enemyNest: level.enemyNest,
     enemySpawn: level.enemySpawn,
+    waves: level.waves,
   };
   return new World(options);
 }

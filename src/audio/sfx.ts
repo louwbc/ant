@@ -16,6 +16,8 @@ export interface AudioSink {
   /** 必须在用户手势里调用（浏览器自动播放策略） */
   init(): void;
   play(name: SoundName): void;
+  setMuted(muted: boolean): void;
+  isMuted(): boolean;
 }
 
 interface OscillatorLike {
@@ -50,6 +52,7 @@ export function createSfx(
   getContext: () => AudioContextLike | null,
 ): AudioSink {
   let ctx: AudioContextLike | null = null;
+  let muted = false;
   let lastHit = 0;
   let lastDeath = 0;
   let lastNest = 0;
@@ -87,7 +90,7 @@ export function createSfx(
   };
 
   const play = (name: SoundName): void => {
-    if (!ctx) {
+    if (!ctx || muted) {
       return;
     }
     const now = Date.now();
@@ -147,5 +150,11 @@ export function createSfx(
       }
     },
     play,
+    setMuted(value: boolean) {
+      muted = value;
+    },
+    isMuted() {
+      return muted;
+    },
   };
 }

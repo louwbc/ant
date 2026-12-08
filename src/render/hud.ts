@@ -1,6 +1,8 @@
 import { type UnitKind, type World } from "../core/world";
 import {
   isCompactHud,
+  pauseButtonRect,
+  pauseMenuLayout,
   resourcePanelRect,
   resultButtonRect,
   unitButtonLayout,
@@ -44,12 +46,29 @@ export class Hud {
     y: number,
     world: World,
     hasNext: boolean,
-  ): UnitKind | "restart" | "next" | null {
+    paused = false,
+  ): UnitKind | "restart" | "next" | "pause" | "resume" | "mute" | null {
+    if (paused) {
+      const menu = pauseMenuLayout(this.width, this.height);
+      if (this.inside(x, y, menu.resume)) {
+        return "resume";
+      }
+      if (this.inside(x, y, menu.restart)) {
+        return "restart";
+      }
+      if (this.inside(x, y, menu.mute)) {
+        return "mute";
+      }
+      return null;
+    }
     if (world.over) {
       if (this.inside(x, y, resultButtonRect(this.width, this.height))) {
         return hasNext && world.over.win ? "next" : "restart";
       }
       return null;
+    }
+    if (this.inside(x, y, pauseButtonRect(this.width, this.height))) {
+      return "pause";
     }
     for (const def of unitButtonLayout(this.width, this.height, world.enemyNest !== null)) {
       if (this.inside(x, y, def.rect)) {
@@ -68,17 +87,101 @@ export class Hud {
     world: World,
     hasNext: boolean,
     revealResult: boolean,
+    paused = false,
+    muted = false,
   ): void {
     this.drawTop(ctx, world);
+    this.drawWaveWarning(ctx, world);
     this.drawResources(ctx, world);
     for (const def of unitButtonLayout(this.width, this.height, world.enemyNest !== null)) {
       const affordable = world.food >= def.cost && !world.over;
       this.drawButton(ctx, def.rect, def.label, def.cost, affordable);
     }
-    this.drawHint(ctx, world);
+    if (!paused) {
+      this.drawHint(ctx, world);
+      if (!world.over) {
+        this.drawPauseButton(ctx);
+      }
+    } else {
+      this.drawPauseMenu(ctx, muted);
+    }
     if (world.over && revealResult) {
       this.drawResult(ctx, world, hasNext);
     }
+  }
+
+  private drawWaveWarning(ctx: CanvasRenderingContext2D, world: World): void {
+    const warning = world.incomingWave;
+    if (!warning) {
+      return;
+    }
+    const text = `敌军来袭 · ${warning.count}`;
+    ctx.textAlign = "center";
+    ctx.font = '600 14px "PingFang SC", sans-serif';
+    const w = 132;
+    const x = this.width / 2 - w / 2;
+    const y = 88;
+    ctx.fillStyle = "rgba(160,40,40,.9)";
+    roundRect(ctx, x, y, w, 28, 14);
+    ctx.fill();
+    ctx.fillStyle = "#ffe0c2";
+    ctx.fillText(text, this.width / 2, y + 19);
+  }
+
+  private drawPauseButton(ctx: CanvasRenderingContext2D): void {
+    const r = pauseButtonRect(this.width, this.height);
+    ctx.fillStyle = "rgba(18,13,38,.8)";
+    ctx.strokeStyle = "rgba(120,100,210,.45)";
+    ctx.lineWidth = 1;
+    roundRect(ctx, r.x, r.y, r.w, r.h, 12);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "rgba(239,234,255,.85)";
+    const barW = 4;
+    const barH = 16;
+    const cy = r.y + r.h / 2;
+    ctx.fillRect(r.x + r.w / 2 - 8, cy - barH / 2, barW, barH);
+    ctx.fillRect(r.x + r.w / 2 + 4, cy - barH / 2, barW, barH);
+  }
+
+  private drawPauseMenu(ctx: CanvasRenderingContext2D, muted: boolean): void {
+    ctx.fillStyle = "rgba(4,3,10,.72)";
+    ctx.fillRect(0, 0, this.width, this.height);
+
+    const menu = pauseMenuLayout(this.width, this.height);
+    const card = menu.card;
+    ctx.fillStyle = "rgba(18,13,38,.96)";
+    ctx.strokeStyle = "rgba(120,100,210,.4)";
+    ctx.lineWidth = 1;
+    roundRect(ctx, card.x, card.y, card.w, card.h, 20);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#ffd08a";
+    ctx.font = '800 30px "PingFang SC", sans-serif';
+    ctx.fillText("暂停", this.width / 2, card.y + 52);
+    ctx.fillStyle = "rgba(200,190,230,.6)";
+    ctx.font = '13px "PingFang SC", sans-serif';
+    ctx.fillText("蚂蚁们会等你回来", this.width / 2, card.y + 76);
+
+    this.drawMenuButton(ctx, menu.resume, "继续");
+    this.drawMenuButton(ctx, menu.restart, "重开本关");
+    this.drawMenuButton(ctx, menu.mute, muted ? "音效：关" : "音效：开");
+  }
+
+  private drawMenuButton(
+    ctx: CanvasRenderingContext2D,
+    r: Rect,
+    label: string,
+  ): void {
+    ctx.fillStyle = "rgba(255,157,61,.95)";
+    roundRect(ctx, r.x, r.y, r.w, r.h, 12);
+    ctx.fill();
+    ctx.fillStyle = "#2b1602";
+    ctx.font = '600 17px "PingFang SC", sans-serif';
+    ctx.textAlign = "center";
+    ctx.fillText(label, r.x + r.w / 2, r.y + 30);
   }
 
   private drawTop(ctx: CanvasRenderingContext2D, world: World): void {
@@ -251,7 +354,7 @@ export class Hud {
     }
 
     if (world.enemyNest && world.enemyNest.hp > 0) {
-      this.hintText(ctx, "画一条到敌方蚁巢的线，士兵才会出击", "沿线的士兵只打挡路的敌人，可以绕开主力");
+      this.hintText(ctx, "画一条到敌方蚁巢的线，士兵才会出击", "金线进攻 · 蓝线召回 · 只打挡路敌人");
       return;
     }
 

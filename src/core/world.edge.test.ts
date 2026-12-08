@@ -230,3 +230,136 @@ describe("世界边界与战斗细节", () => {
     expect(worker.x).toBeLessThan(400);
   });
 });
+
+describe("路线意图与召回", () => {
+  it("到敌巢=进攻，回自家巢=召回，其他=采集", () => {
+    const attack = makeWorld({ enemyNest: { x: 1400, y: 450 } });
+    attack.beginStroke(400, 450);
+    attack.extendStroke(1360, 450);
+    attack.endStroke();
+    expect(attack.strokes[0]!.intent).toBe("attack");
+
+    const recall = makeWorld({ enemyNest: { x: 1400, y: 450 } });
+    recall.beginStroke(400, 450);
+    recall.extendStroke(200, 450);
+    recall.endStroke();
+    expect(recall.strokes[0]!.intent).toBe("recall");
+
+    const food = makeWorld();
+    food.beginStroke(200, 450);
+    food.extendStroke(620, 300);
+    food.endStroke();
+    expect(food.strokes[0]!.intent).toBe("food");
+  });
+
+  it("召回会取消出击并清掉旧的进攻线", () => {
+    const world = makeWorld({ enemyNest: { x: 1400, y: 450 } });
+    const soldier = freeze(
+      world.spawnUnitAt("player", "soldier", 400, 450),
+      400,
+      450,
+    );
+
+    world.beginStroke(380, 450);
+    world.extendStroke(1360, 450);
+    world.endStroke();
+    world.step(1 / 60);
+    expect(soldier.committed).toBe(true);
+    expect(world.field.sampleCombat(400, 450)).toBeGreaterThan(0);
+
+    world.beginStroke(300, 450);
+    world.extendStroke(200, 450);
+    world.endStroke();
+
+    expect(soldier.committed).toBe(false);
+    expect(world.field.sampleCombat(400, 450)).toBe(0);
+    expect(world.strokes.some((stroke) => stroke.intent === "attack")).toBe(false);
+  });
+});
+
+describe("波次", () => {
+  it("按时间表刷出指定数量", () => {
+    const world = makeWorld({
+      enemyNest: { x: 1400, y: 450 },
+      waves: [
+        { at: 2, count: 2 },
+        { at: 5, count: 3 },
+      ],
+      timeLimit: 20,
+    });
+
+    for (let i = 0; i < 110; i++) {
+      world.step(1 / 60);
+    }
+    expect(world.countKind("enemy", "soldier")).toBe(0);
+
+    for (let i = 0; i < 20; i++) {
+      world.step(1 / 60);
+    }
+    expect(world.countKind("enemy", "soldier")).toBe(2);
+
+    for (let i = 0; i < 180; i++) {
+      world.step(1 / 60);
+    }
+    expect(world.countKind("enemy", "soldier")).toBe(5);
+  });
+
+  it("来袭预警在波次前 3 秒出现", () => {
+    const world = makeWorld({
+      enemyNest: { x: 1400, y: 450 },
+      waves: [{ at: 20, count: 3 }],
+      timeLimit: 60,
+    });
+
+    world.time = 16.9;
+    expect(world.incomingWave).toBeNull();
+
+    world.time = 17;
+    expect(world.incomingWave).toEqual({ count: 3, seconds: 3 });
+
+    world.time = 19.9;
+    expect(world.incomingWave?.count).toBe(3);
+  });
+});
+
+describe("交战中接到出击命令", () => {
+  it("在进攻线上与敌人交战时也会记为已出击", () => {
+    const world = makeWorld({ enemyNest: { x: 1400, y: 450 } });
+    const soldier = freeze(
+      world.spawnUnitAt("player", "soldier", 400, 450),
+      400,
+      450,
+    );
+    freeze(world.spawnUnitAt("enemy", "soldier", 440, 450), 440, 450, Math.PI);
+
+    world.beginStroke(380, 450);
+    world.extendStroke(1360, 450);
+    world.endStroke();
+    world.step(1 / 60);
+
+    expect(soldier.committed).toBe(true);
+  });
+});
+
+describe("全军出击命令", () => {
+  it("进攻线会让没踩到线的待命士兵也进入出击状态", () => {
+    const world = makeWorld({ enemyNest: { x: 1400, y: 450 } });
+    const a = freeze(
+      world.spawnUnitAt("player", "soldier", 300, 450),
+      300,
+      450,
+    );
+    const b = freeze(
+      world.spawnUnitAt("player", "soldier", 300, 620),
+      300,
+      620,
+    );
+
+    world.beginStroke(380, 450);
+    world.extendStroke(1360, 450);
+    world.endStroke();
+
+    expect(a.committed).toBe(true);
+    expect(b.committed).toBe(true);
+  });
+});

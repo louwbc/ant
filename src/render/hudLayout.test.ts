@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   isCompactHud,
+  pauseButtonRect,
+  pauseMenuLayout,
   resourcePanelRect,
   resultButtonRect,
   unitButtonLayout,
@@ -71,5 +73,24 @@ describe("HUD 布局", () => {
       const rect = resultButtonRect(w, h);
       expect(inside(rect, w, h)).toBe(true);
     }
+  });
+});
+
+describe("暂停界面布局", () => {
+  it.each([
+    [1600, 900],
+    [844, 390],
+    [480, 320],
+  ])("%i×%i 下暂停按钮与菜单都在屏幕内", (width, height) => {
+    const pause = pauseButtonRect(width, height);
+    expect(inside(pause, width, height)).toBe(true);
+
+    const menu = pauseMenuLayout(width, height);
+    for (const rect of [menu.card, menu.resume, menu.restart, menu.mute]) {
+      expect(inside(rect, width, height)).toBe(true);
+    }
+    expect(overlaps(menu.resume, menu.restart)).toBe(false);
+    expect(overlaps(menu.restart, menu.mute)).toBe(false);
+    expect(menu.resume.h).toBeGreaterThanOrEqual(44);
   });
 });

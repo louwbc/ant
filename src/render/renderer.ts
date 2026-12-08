@@ -1,4 +1,9 @@
-import type { Team, Unit, UnitKind } from "../core/world";
+import type {
+  StrokeIntent,
+  Team,
+  Unit,
+  UnitKind,
+} from "../core/world";
 import { World } from "../core/world";
 import type { AudioSink } from "../audio/sfx";
 import { BITE_TIME, HIT_FLASH_TIME } from "../core/combat";

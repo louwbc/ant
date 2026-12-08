@@ -5,7 +5,14 @@ import { World } from "../core/world";
 import { Renderer } from "./renderer";
 import { computeViewport } from "./viewport";
 
-const audio: AudioSink = { init() {}, play() {} };
+const audio: AudioSink = {
+  init() {},
+  play() {},
+  setMuted() {},
+  isMuted() {
+    return false;
+  },
+};
 
 function fakeContext(): CanvasRenderingContext2D {
   const gradient = { addColorStop() {} };

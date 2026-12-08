@@ -86,3 +86,27 @@ export function resultButtonRect(width: number, height: number): Rect {
   const cardY = (height - 240) / 2 - 20;
   return { x: width / 2 - 90, y: cardY + 158, w: 180, h: 52 };
 }
+
+export function pauseButtonRect(width: number, _height: number): Rect {
+  return { x: width - 56, y: 70, w: 40, h: 40 };
+}
+
+export interface PauseMenuLayout {
+  card: Rect;
+  resume: Rect;
+  restart: Rect;
+  mute: Rect;
+}
+
+export function pauseMenuLayout(width: number, height: number): PauseMenuLayout {
+  const w = Math.min(320, width - 40);
+  const h = 280;
+  const x = (width - w) / 2;
+  const y = (height - h) / 2;
+  return {
+    card: { x, y, w, h },
+    resume: { x: x + 40, y: y + 90, w: w - 80, h: 48 },
+    restart: { x: x + 40, y: y + 150, w: w - 80, h: 48 },
+    mute: { x: x + 40, y: y + 210, w: w - 80, h: 48 },
+  };
+}

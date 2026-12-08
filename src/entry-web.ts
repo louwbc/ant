@@ -5,6 +5,10 @@ import { parseStartLevel } from "./startLevel";
 const params = new URLSearchParams(location.search);
 const app = new App(createWebPlatform(), parseStartLevel(params.get("level")));
 
+if (params.has("paused")) {
+  setTimeout(() => app.pauseForDemo(), 300);
+}
+
 if (params.has("demo")) {
   const ff = Number(params.get("ff") ?? "0");
   setTimeout(() => {

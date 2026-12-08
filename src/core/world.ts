@@ -73,10 +73,18 @@ export interface EnemySpawn {
   startAt: number;
 }
 
+export interface Wave {
+  at: number;
+  count: number;
+}
+
+export type StrokeIntent = "food" | "attack" | "recall";
+
 export interface Stroke {
   points: Vec2[];
   life: number;
   maxLife: number;
+  intent: StrokeIntent;
 }
 
 export interface Projectile {
@@ -107,6 +115,7 @@ export interface WorldOptions {
   playerNestHp?: number;
   enemyNest?: { x: number; y: number; hp?: number };
   enemySpawn?: EnemySpawn;
+  waves?: Wave[];
 }
 
 export interface WorldResult {
@@ -147,6 +156,8 @@ export class World {
 
   private readonly rng: Rng;
   private readonly enemySpawn: EnemySpawn | null;
+  private readonly waves: Wave[] | null;
+  private waveIndex = 0;
   private current: Stroke | null = null;
   private nextId = 1;
   private enemyTimer = 0;
@@ -163,6 +174,7 @@ export class World {
     this.target = options.target ?? 100;
     this.timeLimit = options.timeLimit ?? 90;
     this.enemySpawn = options.enemySpawn ?? null;
+    this.waves = options.waves ?? null;
 
     const nest = options.nest ?? { x: 180, y: this.height / 2 };
     const playerHp = options.playerNestHp ?? 1200;
@@ -195,6 +207,22 @@ export class World {
   /** 兼容旧代码：nest 指向玩家蚁巢 */
   get nest(): Vec2 {
     return this.playerNest;
+  }
+
+  /** 下一波来袭预警（3 秒内） */
+  get incomingWave(): { count: number; seconds: number } | null {
+    if (!this.waves || this.over) {
+      return null;
+    }
+    const next = this.waves[this.waveIndex];
+    if (!next) {
+      return null;
+    }
+    const seconds = next.at - this.time;
+    if (seconds > 0 && seconds <= 3) {
+      return { count: next.count, seconds };
+    }
+    return null;
   }
 
   get workerCount(): number {
@@ -303,6 +331,7 @@ export class World {
       points: [{ x, y }],
       life: STROKE_LIFE,
       maxLife: STROKE_LIFE,
+      intent: "food",
     };
     this.strokes.push(this.current);
   }
@@ -325,6 +354,7 @@ export class World {
       (px, py) => this.terrain.isBlocked(px, py),
     );
     stroke.points.push({ x, y });
+    stroke.intent = this.classifyIntent(x, y);
   }
 
   endStroke(): void {
@@ -337,27 +367,63 @@ export class World {
       this.strokes = this.strokes.filter((s) => s !== stroke);
       return;
     }
-    // 终点靠近敌方巢穴的路线 = 进攻线，士兵才会跟随
     const end = stroke.points[stroke.points.length - 1]!;
-    const isAttack =
-      this.enemyNest !== null &&
-      Math.hypot(end.x - this.enemyNest.x, end.y - this.enemyNest.y) < 350;
-    if (!isAttack) {
+    stroke.intent = this.classifyIntent(end.x, end.y);
+
+    if (stroke.intent === "attack") {
+      this.commitArmy();
+      for (let i = 1; i < stroke.points.length; i++) {
+        const a = stroke.points[i - 1]!;
+        const b = stroke.points[i]!;
+        this.field.paintSegment(
+          a.x,
+          a.y,
+          b.x,
+          b.y,
+          BRUSH_RADIUS,
+          (px, py) => this.terrain.isBlocked(px, py),
+          true,
+        );
+      }
       return;
     }
-    for (let i = 1; i < stroke.points.length; i++) {
-      const a = stroke.points[i - 1]!;
-      const b = stroke.points[i]!;
-      this.field.paintSegment(
-        a.x,
-        a.y,
-        b.x,
-        b.y,
-        BRUSH_RADIUS,
-        (px, py) => this.terrain.isBlocked(px, py),
-        true,
-      );
+
+    if (stroke.intent === "recall") {
+      this.recall();
     }
+  }
+
+  /** 进攻线是全军命令：所有待命兵蚁都进入已出击状态 */
+  private commitArmy(): void {
+    for (const unit of this.ants) {
+      if (unit.team === "player" && unit.kind === "soldier") {
+        unit.committed = true;
+      }
+    }
+  }
+
+  private classifyIntent(x: number, y: number): StrokeIntent {
+    if (
+      this.enemyNest &&
+      Math.hypot(x - this.enemyNest.x, y - this.enemyNest.y) < 350
+    ) {
+      return "attack";
+    }
+    if (Math.hypot(x - this.playerNest.x, y - this.playerNest.y) < 300) {
+      return "recall";
+    }
+    return "food";
+  }
+
+  /** 画回自家巢穴：取消所有出击，并清掉旧的进攻线 */
+  private recall(): void {
+    for (const unit of this.ants) {
+      if (unit.team === "player") {
+        unit.committed = false;
+      }
+    }
+    this.field.clearCombat();
+    this.strokes = this.strokes.filter((stroke) => stroke.intent !== "attack");
   }
 
   step(dt: number): void {
@@ -424,9 +490,27 @@ export class World {
   }
 
   private spawnEnemy(dt: number): void {
-    const config = this.enemySpawn;
     const nest = this.enemyNest;
-    if (!config || !nest || this.time < config.startAt) {
+    if (!nest) {
+      return;
+    }
+
+    if (this.waves) {
+      while (
+        this.waveIndex < this.waves.length &&
+        this.time >= this.waves[this.waveIndex]!.at
+      ) {
+        const wave = this.waves[this.waveIndex]!;
+        for (let i = 0; i < wave.count; i++) {
+          this.spawnUnitAt("enemy", "soldier", nest.x, nest.y);
+        }
+        this.waveIndex++;
+      }
+      return;
+    }
+
+    const config = this.enemySpawn;
+    if (!config || this.time < config.startAt) {
       return;
     }
     this.enemyTimer -= dt;
@@ -512,6 +596,10 @@ export class World {
     const onCombatTrail =
       unit.team === "player" &&
       this.field.sampleCombat(unit.x, unit.y) > 0.05;
+    // 踩到进攻线即视为接到出击命令，哪怕此刻正在交战
+    if (unit.team === "player" && onCombatTrail) {
+      unit.committed = true;
+    }
     const engageRange =
       unit.team === "player"
         ? onCombatTrail
@@ -556,15 +644,12 @@ export class World {
 
     // 玩家士兵：只跟随"进攻线"；没画线就守在巢边
     if (unit.team === "player") {
+      if (onCombatTrail && this.followTrail(unit, dt)) {
+        return;
+      }
       if (unit.committed) {
         this.moveToward(unit, enemyNest, dt);
         return;
-      }
-      if (this.field.sampleCombat(unit.x, unit.y) > 0.05) {
-        if (this.followTrail(unit, dt)) {
-          unit.committed = true;
-          return;
-        }
       }
       this.garrison(unit, dt);
       return;

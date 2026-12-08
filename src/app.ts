@@ -16,6 +16,7 @@ export class App {
   private dragging = false;
   private finishTimer = 0;
   private overHandled = false;
+  private paused = false;
 
   constructor(
     private readonly platform: Platform,
@@ -41,11 +42,29 @@ export class App {
       if (this.dragging) {
         return;
       }
+
+      if (this.paused) {
+        const hit = this.hud.hitTest(p.x, p.y, this.world, true, true);
+        if (hit === "resume") {
+          this.resume();
+        } else if (hit === "restart") {
+          this.paused = false;
+          this.loadLevel(this.levelIndex);
+        } else if (hit === "mute") {
+          platform.audio.setMuted(!platform.audio.isMuted());
+        }
+        return;
+      }
+
       if (this.world.over && this.finishTimer > 0) {
         return;
       }
       const hasNext = this.levelIndex < LEVELS.length - 1;
       const hit = this.hud.hitTest(p.x, p.y, this.world, hasNext);
+      if (hit === "pause") {
+        this.pause();
+        return;
+      }
       if (hit === "next") {
         this.loadLevel(this.levelIndex + 1);
         return;
@@ -143,11 +162,26 @@ export class App {
     this.world.endStroke();
   }
 
+  pauseForDemo(): void {
+    this.pause();
+  }
+
   fastForward(seconds: number): void {
     const steps = Math.round(seconds / STEP);
     for (let i = 0; i < steps; i++) {
       this.world.step(STEP);
     }
+  }
+
+  private pause(): void {
+    this.paused = true;
+    this.acc = 0;
+  }
+
+  private resume(): void {
+    this.paused = false;
+    this.acc = 0;
+    this.last = this.platform.now();
   }
 
   private loadLevel(index: number): void {
@@ -161,6 +195,7 @@ export class App {
     this.acc = 0;
     this.finishTimer = 0;
     this.overHandled = false;
+    this.paused = false;
     this.last = this.platform.now();
   }
 
@@ -177,30 +212,34 @@ export class App {
     const now = this.platform.now();
     const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000));
     this.last = now;
-    this.acc += dt;
+    if (!this.paused) {
+      this.acc += dt;
 
-    let guard = 0;
-    while (this.acc >= STEP && guard++ < 8) {
-      this.world.step(STEP);
-      this.acc -= STEP;
-    }
+      let guard = 0;
+      while (this.acc >= STEP && guard++ < 8) {
+        this.world.step(STEP);
+        this.acc -= STEP;
+      }
 
-    if (this.world.over) {
-      if (!this.overHandled) {
-        this.overHandled = true;
-        this.finishTimer = 1.1;
-        this.platform.audio.play(this.world.over.win ? "win" : "lose");
-      } else {
-        this.finishTimer = Math.max(0, this.finishTimer - dt);
+      if (this.world.over) {
+        if (!this.overHandled) {
+          this.overHandled = true;
+          this.finishTimer = 1.1;
+          this.platform.audio.play(this.world.over.win ? "win" : "lose");
+        } else {
+          this.finishTimer = Math.max(0, this.finishTimer - dt);
+        }
       }
     }
 
-    this.renderer.render(dt);
+    this.renderer.render(this.paused ? 0 : dt);
     this.hud.draw(
       this.platform.ctx,
       this.world,
       this.levelIndex < LEVELS.length - 1,
       !this.world.over || this.finishTimer <= 0,
+      this.paused,
+      this.platform.audio.isMuted(),
     );
   }
 }

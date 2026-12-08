@@ -152,6 +152,11 @@ export class TrailField {
     this.combat.fill(0);
   }
 
+  /** 召回时清掉所有"进攻线"标记 */
+  clearCombat(): void {
+    this.combat.fill(0);
+  }
+
   total(): number {
     let sum = 0;
     for (let i = 0; i < this.power.length; i++) {

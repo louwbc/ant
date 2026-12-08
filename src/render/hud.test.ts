@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { World } from "../core/world";
 import { Hud } from "./hud";
-import { resultButtonRect, unitButtonLayout } from "./hudLayout";
+import {
+  pauseButtonRect,
+  pauseMenuLayout,
+  resultButtonRect,
+  unitButtonLayout,
+} from "./hudLayout";
 
 function makeWorld(hasEnemy: boolean): World {
   return new World({
@@ -51,5 +56,31 @@ describe("HUD 点击命中", () => {
     const y = rect.y + rect.h / 2;
     expect(hud.hitTest(x, y, world, true)).toBe("next");
     expect(hud.hitTest(x, y, world, false)).toBe("restart");
+  });
+});
+
+describe("暂停菜单命中", () => {
+  it("暂停按钮中心返回 pause", () => {
+    const hud = new Hud(844, 390);
+    const world = makeWorld(true);
+    const rect = pauseButtonRect(844, 390);
+    expect(
+      hud.hitTest(rect.x + rect.w / 2, rect.y + rect.h / 2, world, true, false),
+    ).toBe("pause");
+  });
+
+  it("暂停时三个菜单按钮分别命中", () => {
+    const hud = new Hud(844, 390);
+    const world = makeWorld(true);
+    const menu = pauseMenuLayout(844, 390);
+    const center = (rect: { x: number; y: number; w: number; h: number }) =>
+      [rect.x + rect.w / 2, rect.y + rect.h / 2] as const;
+
+    const [rx, ry] = center(menu.resume);
+    expect(hud.hitTest(rx, ry, world, true, true)).toBe("resume");
+    const [sx, sy] = center(menu.restart);
+    expect(hud.hitTest(sx, sy, world, true, true)).toBe("restart");
+    const [mx, my] = center(menu.mute);
+    expect(hud.hitTest(mx, my, world, true, true)).toBe("mute");
   });
 });
