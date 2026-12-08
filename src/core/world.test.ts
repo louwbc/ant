@@ -329,6 +329,27 @@ describe("战斗", () => {
     expect(world.over).toEqual({ win: true, reason: "target" });
   });
 
+  it("攻击敌方巢穴会产生受击与摧毁事件", () => {
+    const world = makeWorld({
+      startWorkers: 0,
+      enemyNest: { x: 420, y: 450, hp: 30 },
+    });
+    const soldier = world.spawnUnitAt("player", "soldier", 390, 450);
+    soldier.x = 390;
+    soldier.y = 450;
+    soldier.attackCooldown = 0;
+
+    world.step(1 / 60);
+    expect(world.nestHits.length).toBeGreaterThan(0);
+
+    for (let i = 0; i < 3 * 60; i++) {
+      world.step(1 / 60);
+    }
+    expect(world.nestDestroyed.length).toBeGreaterThan(0);
+    expect(world.nestDestroyed[0]!.team).toBe("enemy");
+    expect(world.over).toEqual({ win: true, reason: "target" });
+  });
+
   it("敌方会按配置刷兵", () => {
     const world = makeWorld({
       startWorkers: 0,

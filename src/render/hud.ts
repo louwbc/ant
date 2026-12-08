@@ -103,7 +103,12 @@ export class Hud {
     return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
   }
 
-  draw(ctx: CanvasRenderingContext2D, world: World, hasNext: boolean): void {
+  draw(
+    ctx: CanvasRenderingContext2D,
+    world: World,
+    hasNext: boolean,
+    revealResult: boolean,
+  ): void {
     this.worldRef = world;
     this.drawTop(ctx, world);
     this.drawResources(ctx, world);
@@ -112,7 +117,7 @@ export class Hud {
       this.drawButton(ctx, def.rect, def.label, def.cost, affordable);
     }
     this.drawHint(ctx, world);
-    if (world.over) {
+    if (world.over && revealResult) {
       this.drawResult(ctx, world, hasNext);
     }
   }

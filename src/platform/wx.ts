@@ -1,3 +1,4 @@
+import { createSfx } from "../audio/sfx";
 import type { Platform, Pointer } from "./types";
 
 declare const wx: {
@@ -7,6 +8,7 @@ declare const wx: {
   onTouchStart(cb: (event: TouchEventLike) => void): void;
   onTouchMove(cb: (event: TouchEventLike) => void): void;
   onTouchEnd(cb: () => void): void;
+  createWebAudioContext?(): unknown;
 };
 
 interface TouchLike {
@@ -58,6 +60,11 @@ export function createWxPlatform(): Platform {
   return {
     canvas,
     ctx,
+    audio: createSfx(() =>
+      wx.createWebAudioContext
+        ? (wx.createWebAudioContext() as never)
+        : null,
+    ),
     width,
     height,
     dpr,

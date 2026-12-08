@@ -1,3 +1,4 @@
+import { createSfx } from "../audio/sfx";
 import type { Platform, Pointer } from "./types";
 
 export function createWebPlatform(): Platform {
@@ -32,6 +33,7 @@ export function createWebPlatform(): Platform {
   return {
     canvas,
     ctx,
+    audio: createSfx(() => new AudioContext()),
     width,
     height,
     dpr,

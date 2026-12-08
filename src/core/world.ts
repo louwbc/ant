@@ -140,12 +140,17 @@ export class World {
   readonly deaths: Array<{ x: number; y: number; team: Team }> = [];
   /** 飞行中的酸液弹 */
   readonly projectiles: Projectile[] = [];
+  /** 本帧巢穴受击（渲染/音效用） */
+  readonly nestHits: Array<{ x: number; y: number }> = [];
+  /** 本帧巢穴被摧毁（渲染用） */
+  readonly nestDestroyed: Array<{ x: number; y: number; team: Team }> = [];
 
   private readonly rng: Rng;
   private readonly enemySpawn: EnemySpawn | null;
   private current: Stroke | null = null;
   private nextId = 1;
   private enemyTimer = 0;
+  private lastNestHit = -1;
 
   constructor(options: WorldOptions) {
     this.width = options.width;
@@ -585,12 +590,26 @@ export class World {
     if (attacker.attackCooldown > 0) {
       return;
     }
+    const wasAlive = nest.hp > 0;
     const damage = UNIT_STATS[attacker.kind].dps * ATTACK_INTERVAL;
     nest.hp = Math.max(0, nest.hp - damage);
     attacker.attackCooldown = ATTACK_INTERVAL;
     attacker.biteTimer = BITE_TIME;
     attacker.angle = Math.atan2(nest.y - attacker.y, nest.x - attacker.x);
     this.hits.push({ x: nest.x, y: nest.y, flank: 1 });
+
+    if (wasAlive && nest.hp <= 0) {
+      this.nestDestroyed.push({
+        x: nest.x,
+        y: nest.y,
+        team: nest === this.playerNest ? "player" : "enemy",
+      });
+      return;
+    }
+    if (this.time - this.lastNestHit > 0.25) {
+      this.lastNestHit = this.time;
+      this.nestHits.push({ x: nest.x, y: nest.y });
+    }
   }
 
   private nearestEnemy(unit: Unit, range: number): Unit | null {

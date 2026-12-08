@@ -1,3 +1,5 @@
+import type { AudioSink } from "../audio/sfx";
+
 export interface Pointer {
   x: number;
   y: number;
@@ -15,4 +17,5 @@ export interface Platform {
   onUp(cb: () => void): void;
   raf(cb: (time: number) => void): void;
   now(): number;
+  audio: AudioSink;
 }

@@ -1,5 +1,6 @@
 import type { Team, Unit, UnitKind } from "../core/world";
 import { World } from "../core/world";
+import type { AudioSink } from "../audio/sfx";
 import { BITE_TIME, HIT_FLASH_TIME } from "../core/combat";
 import { createAntSprite, type AntSprite } from "./antSprite";
 
@@ -12,6 +13,8 @@ export class Renderer {
   private readonly terrain: unknown;
   private readonly sprites: Record<Team, Record<UnitKind, AntSprite>>;
   private readonly dpr: number;
+  private readonly audio: AudioSink;
+  private shake = 0;
   private particles: Array<{
     x: number;
     y: number;
@@ -39,10 +42,12 @@ export class Renderer {
     viewWidth: number,
     viewHeight: number,
     dpr: number,
+    audio: AudioSink,
   ) {
     this.viewWidth = viewWidth;
     this.viewHeight = viewHeight;
     this.dpr = dpr;
+    this.audio = audio;
     this.scale = Math.min(viewWidth / world.width, viewHeight / world.height);
     this.offsetX = (viewWidth - world.width * this.scale) / 2;
     this.offsetY = (viewHeight - world.height * this.scale) / 2;
@@ -80,8 +85,12 @@ export class Renderer {
     ctx.fillStyle = "#0a0814";
     ctx.fillRect(0, 0, this.viewWidth, this.viewHeight);
 
+    const shakeX = (Math.random() - 0.5) * this.shake * 14;
+    const shakeY = (Math.random() - 0.5) * this.shake * 14;
+    this.shake = Math.max(0, this.shake - dt * 4);
+
     ctx.save();
-    ctx.translate(this.offsetX, this.offsetY);
+    ctx.translate(this.offsetX + shakeX, this.offsetY + shakeY);
     ctx.scale(this.scale, this.scale);
 
     ctx.drawImage(this.terrain as HTMLCanvasElement, 0, 0);
@@ -296,6 +305,10 @@ export class Renderer {
   }
 
   private updateEffects(dt: number): void {
+    const hadHit = this.world.hits.length > 0;
+    const hadNestHit = this.world.nestHits.length > 0;
+    const destroyed = this.world.nestDestroyed.length > 0;
+
     for (const hit of this.world.hits) {
       if (this.sparks.length >= 8) {
         break;
@@ -304,7 +317,39 @@ export class Renderer {
     }
     this.world.hits.length = 0;
 
+    if (hadHit) {
+      this.audio.play("hit");
+    }
+    if (hadNestHit || destroyed) {
+      this.audio.play("nest");
+      this.shake = Math.min(1, this.shake + (destroyed ? 1 : 0.35));
+    }
+    this.world.nestHits.length = 0;
+
+    for (const burst of this.world.nestDestroyed) {
+      const colors: Record<Team, string> = {
+        player: "#ff9d3d",
+        enemy: "#4fa8ff",
+      };
+      for (let i = 0; i < 26; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const speed = 40 + Math.random() * 140;
+        this.particles.push({
+          x: burst.x,
+          y: burst.y,
+          vx: Math.cos(a) * speed,
+          vy: Math.sin(a) * speed,
+          life: 0.8,
+          maxLife: 0.8,
+          color: i % 4 === 0 ? "#ffe0a0" : colors[burst.team],
+          size: 2 + Math.random() * 3,
+        });
+      }
+    }
+    this.world.nestDestroyed.length = 0;
+
     const colors: Record<Team, string> = { player: "#ff9d3d", enemy: "#4fa8ff" };
+    const hadDeath = this.world.deaths.length > 0;
     for (const death of this.world.deaths) {
       for (let i = 0; i < 5; i++) {
         const a = Math.random() * Math.PI * 2;
@@ -322,6 +367,9 @@ export class Renderer {
       }
     }
     this.world.deaths.length = 0;
+    if (hadDeath) {
+      this.audio.play("death");
+    }
 
     for (const p of this.particles) {
       p.x += p.vx * dt;

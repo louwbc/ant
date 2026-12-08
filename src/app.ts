@@ -14,6 +14,8 @@ export class App {
   private last = 0;
   private acc = 0;
   private dragging = false;
+  private finishTimer = 0;
+  private overHandled = false;
 
   constructor(
     private readonly platform: Platform,
@@ -30,9 +32,14 @@ export class App {
       platform.width,
       platform.height,
       platform.dpr,
+      platform.audio,
     );
 
     platform.onDown((p) => {
+      platform.audio.init();
+      if (this.world.over && this.finishTimer > 0) {
+        return;
+      }
       const hasNext = this.levelIndex < LEVELS.length - 1;
       const hit = this.hud.hitTest(p.x, p.y, this.world, hasNext);
       if (hit === "next") {
@@ -44,19 +51,27 @@ export class App {
         return;
       }
       if (hit === "worker") {
-        this.world.spawnWorker();
+        if (this.world.spawnWorker()) {
+          platform.audio.play("spawn");
+        }
         return;
       }
       if (hit === "soldier") {
-        this.world.spawnSoldier();
+        if (this.world.spawnSoldier()) {
+          platform.audio.play("spawn");
+        }
         return;
       }
       if (hit === "spitter") {
-        this.world.spawnSpitter();
+        if (this.world.spawnSpitter()) {
+          platform.audio.play("spawn");
+        }
         return;
       }
       if (hit === "tank") {
-        this.world.spawnTank();
+        if (this.world.spawnTank()) {
+          platform.audio.play("spawn");
+        }
         return;
       }
       if (this.world.over) {
@@ -140,6 +155,8 @@ export class App {
     this.renderer.setWorld(this.world);
     this.dragging = false;
     this.acc = 0;
+    this.finishTimer = 0;
+    this.overHandled = false;
     this.last = this.platform.now();
   }
 
@@ -164,11 +181,22 @@ export class App {
       this.acc -= STEP;
     }
 
+    if (this.world.over) {
+      if (!this.overHandled) {
+        this.overHandled = true;
+        this.finishTimer = 1.1;
+        this.platform.audio.play(this.world.over.win ? "win" : "lose");
+      } else {
+        this.finishTimer = Math.max(0, this.finishTimer - dt);
+      }
+    }
+
     this.renderer.render(dt);
     this.hud.draw(
       this.platform.ctx,
       this.world,
       this.levelIndex < LEVELS.length - 1,
+      !this.world.over || this.finishTimer <= 0,
     );
   }
 }
